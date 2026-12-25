@@ -162,8 +162,17 @@ impl WorkBudget {
     /// Charge one logical operation. On exhaustion, returns [`BudgetError`]
     /// without changing `self.counters`.
     pub fn charge(&mut self, counter: BudgetCounter) -> Result<(), BudgetError> {
+        self.charge_many(counter, 1)
+    }
+
+    /// Atomically charge several logical operations of one counter.
+    ///
+    /// The counter is unchanged if the complete charge would exceed its
+    /// configured limit. This is used for output sizes that are known before
+    /// any bytes are emitted or retained.
+    pub fn charge_many(&mut self, counter: BudgetCounter, amount: u64) -> Result<(), BudgetError> {
         let (current, limit) = self.slot(counter);
-        let next = current.checked_add(1).ok_or(BudgetError { counter })?;
+        let next = current.checked_add(amount).ok_or(BudgetError { counter })?;
         if next > limit {
             return Err(BudgetError { counter });
         }

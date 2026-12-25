@@ -17,6 +17,7 @@
 extern crate alloc;
 
 pub mod bounds;
+pub mod ccd;
 pub mod diagnostics;
 pub mod distance;
 pub mod motion;
@@ -29,6 +30,10 @@ pub mod dto;
 
 pub use bounds::{
     Aabb, EnvelopeOptions, EnvelopeResult, EnvelopeStatus, SpatialEnvelope, TimedBox, swept_boxes,
+};
+pub use ccd::{
+    CollisionWitness, OnsetBounds, PairOutcome, SeparationCell, SeparationCertificate,
+    SeparationProof, classify_pair, first_conflict_bounds, verify_certificate,
 };
 pub use diagnostics::{
     ALGORITHM_VERSION, BudgetCounter, BudgetCounters, BudgetError, BudgetLimits, Completion,

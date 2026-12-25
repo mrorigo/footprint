@@ -564,6 +564,10 @@ impl TimeWindow {
         }
     }
 
+    pub(crate) fn from_ordered(start: Time, end: Time) -> Self {
+        Self { start, end }
+    }
+
     pub fn start(&self) -> &Time {
         &self.start
     }

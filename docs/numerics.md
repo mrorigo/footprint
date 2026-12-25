@@ -109,3 +109,33 @@ either interval endpoint `z`; the rotational term is
 `min(2 * R_K, 2 * R_K * Dz)`. Static midpoint core AABBs are expanded by the
 sum of this deformation and the part's effective radius. The box is valid for
 all real times in the closed interval, including endpoints.
+
+## Stage 3 continuous pair accounting (algorithm version 1)
+
+`classify_pair` first computes the finite active overlap and inserts every
+motion segment boundary in exact ascending order. It charges one
+`SegmentPairVisits` per resulting root interval (a singleton active overlap is
+one root interval), then one `TemporalCellEvaluations` at the start of every
+visited proof cell. Adjacent cells are closed and intentionally share their
+boundary. Subdivision is exact midpoint, left first. A rejected charge changes
+no counter and records an unresolved cell.
+
+For each temporal cell, the order is: construct both conservative swept
+envelopes; if they are disjoint, retain an AABB proof; otherwise sample exact
+static relations in start, midpoint, end order with duplicates removed; then
+try the strict midpoint distance/displacement inequality for every canonical
+part pair. That proof charges `PartPairStaticCalls` once before each
+`core_distance_sq`. The inequality is `D2 > (rho_a + rho_b + delta_a +
+delta_b)^2`; equality is not clearance. If it fails, exact subdivision follows
+until a witness, proof, or explicit limit. A sampled `D2 <= (rho_a + rho_b)^2`
+is a valid simultaneous conflict witness. An unsampled tangency remains
+unresolved unless another exact proof decides it.
+
+When a typed in-memory `SeparationCertificate` is requested, its byte cap
+currently counts the byte length of its complete deterministic Rust `Debug`
+representation, including both cloned occupancy identities, config, query,
+and proof cells. The complete size is calculated before an atomic
+`CertificateBytes` charge; a cap or budget failure returns the same
+`CertifiedClear` result with `certificate: None` and does not partially charge
+bytes. This accounting is explicitly for the current in-memory certificate,
+not a published JSON wire encoding.

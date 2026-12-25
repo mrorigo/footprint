@@ -30,9 +30,11 @@ therefore encloses the modeled part for every real time in its closed interval.
 Subdivision is deterministic and left-first. The result status distinguishes a
 requested tightness target met (`Complete`) from a valid coarse enclosure
 retained after refinement limits (`Coarse`) and a failure to construct any
-valid enclosure (`Indeterminate`). A coarse or indeterminate result cannot be
-used as a clearance proof. A stationary tail is represented by its stationary
-spatial box over the tail portion of the finite query window.
+valid enclosure (`Indeterminate`). A coarse envelope remains conservative and
+may prove clearance when every relevant closed AABB pair is disjoint; overlap
+does not prove collision. An indeterminate result has no usable envelope. A
+stationary tail is represented by its stationary spatial box over the tail
+portion of the finite query window.
 
 ## Adapter obligations
 

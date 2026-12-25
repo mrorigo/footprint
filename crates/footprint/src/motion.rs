@@ -422,6 +422,19 @@ impl Motion {
         self.stationary_tail
     }
 
+    /// Whether every segment is exactly stationary in translation and rotation.
+    #[must_use]
+    pub fn is_stationary(&self) -> bool {
+        self.segments.iter().all(|segment| {
+            let controls = segment.translation.controls();
+            controls.iter().all(|point| point == &controls[0])
+                && match segment.rotation() {
+                    Rotation::Constant(_) => true,
+                    Rotation::Chart { z0, z1, .. } => z0 == z1,
+                }
+        })
+    }
+
     /// Motion start time.
     #[must_use]
     pub fn start(&self) -> &Time {
@@ -475,6 +488,36 @@ impl Motion {
                 limits,
                 budget,
             );
+        }
+        Err(ScalarError::InvalidWindow)
+    }
+
+    pub(crate) fn segment_at(
+        &self,
+        time: &Time,
+        limits: &NumericLimits,
+        budget: &mut WorkBudget,
+    ) -> Result<Option<&Segment>, ScalarError> {
+        for segment in &self.segments {
+            if time
+                .as_rational()
+                .cmp_checked(segment.start.as_rational(), limits, budget)?
+                != Ordering::Less
+                && time
+                    .as_rational()
+                    .cmp_checked(segment.end.as_rational(), limits, budget)?
+                    != Ordering::Greater
+            {
+                return Ok(Some(segment));
+            }
+        }
+        if self.stationary_tail
+            && time
+                .as_rational()
+                .cmp_checked(self.finite_end().as_rational(), limits, budget)?
+                == Ordering::Greater
+        {
+            return Ok(None);
         }
         Err(ScalarError::InvalidWindow)
     }

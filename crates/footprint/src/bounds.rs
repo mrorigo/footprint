@@ -578,6 +578,33 @@ fn normalized_interval(
     ))
 }
 
+pub(crate) fn deformation_radii(
+    occupancy: &Occupancy,
+    interval: &TimeWindow,
+    limits: &NumericLimits,
+    budget: &mut WorkBudget,
+) -> Result<Vec<Rational>, ScalarError> {
+    let midpoint = interval
+        .start()
+        .as_rational()
+        .add(interval.end().as_rational(), limits, budget)?
+        .div(&Rational::from_i64(2, limits, budget)?, limits, budget)?;
+    let midpoint = Time::new(midpoint, limits, budget)?;
+    let Some(segment) = occupancy.motion().segment_at(&midpoint, limits, budget)? else {
+        return Ok(alloc::vec![Rational::zero(); occupancy.footprint().parts().len()]);
+    };
+    let (u0, u1) = normalized_interval(segment, interval.start(), interval.end(), limits, budget)?;
+    occupancy
+        .footprint()
+        .parts()
+        .iter()
+        .map(|part| {
+            let rk = part.r_k(limits, budget)?;
+            deformation(segment, part, &rk, &u0, &u1, limits, budget)
+        })
+        .collect()
+}
+
 fn deformation(
     segment: &Segment,
     part: &crate::shape::Part,

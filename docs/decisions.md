@@ -101,6 +101,29 @@ Golden fixture `tests/fixtures/stage0_scalar.json` pins canonical outputs and ex
 | `cargo doc --workspace --no-deps --offline` | pass |
 | `cargo check -p footprint --target wasm32-unknown-unknown --no-default-features [--features serde] --offline` | pass (compile only) |
 
+## D-009 (Stage 3, in progress) — deterministic pair-cell proofs
+
+**Decision:** Pair CCD uses the finite simultaneous active overlap, exact
+segment-boundary cuts, closed cells, and chronological left-first midpoint
+subdivision. The proof order is conservative swept AABB disjointness, exact
+start/midpoint/end static samples, then the strict all-part-pair inequality
+`D2 > (rho_a + rho_b + delta_a + delta_b)^2`. Contact at a sampled instant is
+conflict; unsampled tangency and exhausted limits stay unresolved. The
+certificate checker has separate verification control flow and recomputes
+proofs from the original immutable occupancies.
+
+**Current scope:** `SeparationCertificate` is a typed in-memory value and is
+not yet a JSON certificate DTO. Its current byte cap counts the full Rust
+`Debug` representation, including cloned input identities and config. This is
+not a wire-format byte contract. Stage 3 remains incomplete until CLI `pair`
+and `swept-boxes`, full C01–C07 and tamper coverage, certificate DTO/export,
+and the complete Stage 3 exit gate are implemented and verified.
+
+**Evidence so far:** seven focused CCD tests pass, including closed active
+boundary contact, zero budget, isolated tangency remaining unknown, a
+certificate-size cap with no partial byte charge, and a 240-case seeded exact
+linear-circle oracle. This evidence is not the Stage 3 exit gate.
+
 ## Open review items from `docs/PLAN.md` §9
 
 Not yet resolved (deferred to the stage that needs them; none affects Stage 0 clearance invariants):
