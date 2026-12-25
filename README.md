@@ -18,12 +18,19 @@ Callers must establish that nominal trajectories, loaded bodies, calibration, lo
 
 ## Status
 
-Stage 0 (scaffold and numeric foundation) is implemented. Subsequent stages follow §18 of the specification in order: shapes/static geometry, motion/bounds, certified CCD, indexed scenes, departure/stationary windows, hardening/publication.
+Stages 0 and 1 (scaffold/numeric foundation and shapes/exact static geometry) are implemented. Subsequent stages follow §18 of the specification in order: motion/bounds, certified CCD, indexed scenes, departure/stationary windows, hardening/publication.
 
 Implemented in Stage 0:
 
 - `footprint` library: canonical exact rational scalar model with input/canonical/scratch bit caps, `Tick`/`Time`/`TimeEnd`/`TimeWindow`, checked `WorkBudget` with version 1 accounting, configuration and typed errors, optional validating JSON DTO v1 (`serde` feature).
 - `footprint-cli`: `validate` command with versioned structured JSON output and documented exit codes.
+
+Implemented in Stage 1:
+
+- `Point2`, `ConvexPolygon` (strict convexity and canonical CCW ordering), `ConvexCore`, `Part`, `Footprint`, `circle` and `rectangle` constructors.
+- `UnitRotation` (exact `c² + s² = 1`), `Pose`, `Uncertainty` with conservative `rho = r + e + c + R_K * min(alpha, 2)`, and `PlacedFootprint`.
+- Exact static primitives (`orientation`, `point_in_convex_polygon_inclusive`, `segment_intersection`, `point_segment_distance_sq`, `core_distance_sq`) and `static_relation` / `static_relation_with_ids` returning `StaticOutcome::Classified` or `StaticOutcome::Undetermined`; touching and inflated-disk contact are conflicts, never clearance.
+- S01–S06 golden vectors with exact counter pins and a 300-case fixed-seed differential test against an independent exact oracle.
 
 ## Building and testing
 

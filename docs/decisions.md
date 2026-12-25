@@ -60,6 +60,27 @@ Workspace lints enable `clippy::all` and `clippy::pedantic` with `-D warnings` i
 
 Golden fixture `tests/fixtures/stage0_scalar.json` pins canonical outputs and exact counters (`scalar_ops=22`, `scalar_comparisons=4`, `scalar_normalizations=21`, `total=47`); `tests/fixtures/stage0_validate.json` is the CLI input fixture.
 
+## D-007 (Stage 1) — exact static geometry and conservative inflation
+
+**Decision:** `shape.rs`, `pose.rs`, and `distance.rs` implement validated strictly convex polygons (CCW, canonical lexicographic start), part unions sorted by canonical content, exact `UnitRotation` with `c² + s² = 1`, and per-part inflation `rho = r + e + c + R_K * min(alpha, 2)`. Static classification is `D2 <= (rho_a + rho_b)²` with strict `D2 > (rho_a + rho_b)²` required for `Separated`; touching is conflict. `StaticOutcome::Classified` boxes its `StaticRelation` to keep `no_std` outcomes small.
+
+**Evidence:** S01–S06 vectors in `tests/fixtures/stage1_static.json` pin classification, exact `D2`, `radius_sum`, and exact work counters for all 11 cases, plus argument/ID reversal invariance. `crates/footprint/tests/static_oracle.rs` provides an independent exact oracle (SAT separating axes for polygon/polygon, brute-force segment distance for polygon/circle, analytical circle/circle) over 300 fixed-seed randomized compound bodies with rotations and uncertainty; all conflict classifications, pair-level (`D2`, `rho`) values, separation diagnostics, and witness membership agree. Zero-budget queries return `Undetermined { BudgetExhausted }` with unchanged counters; numeric-limit cases return `Undetermined { NumericLimit }`, never clearance. Exact primitive charges are frozen in `docs/numerics.md`.
+
+## Stage 1 verification evidence (local, rustc 1.99.1 / cargo 1.99.1, macOS aarch64)
+
+| Command | Result |
+|---|---|
+| `cargo fmt --all -- --check` | pass |
+| `cargo clippy --workspace --all-targets --all-features -- -D warnings` | pass |
+| `cargo test --workspace` | 10 unit + 3 golden + 5 stage1 static + 3 oracle + 3 CLI tests pass |
+| `cargo test --workspace --all-features` | pass (24 tests) |
+| `cargo test --workspace --release` | pass |
+| `cargo +1.85.0 test --workspace --all-features` | pass (MSRV 1.85) |
+| `cargo check -p footprint --no-default-features` | pass (`no_std + alloc`) |
+| `cargo check -p footprint --no-default-features --features serde` | pass (`serde` without `std`) |
+| `cargo doc --workspace --no-deps` | pass |
+| `cargo check -p footprint --target wasm32-unknown-unknown --no-default-features [--features serde]` | pass (compile only) |
+
 ## Open review items from `docs/PLAN.md` §9
 
 Not yet resolved (deferred to the stage that needs them; none affects Stage 0 clearance invariants):

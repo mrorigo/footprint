@@ -54,7 +54,34 @@ Charging rules (frozen for algorithm version 1):
 
 Constants `Rational::zero()` and `Rational::one()` and structural `Eq`/`Hash` are free. Every checked scalar operation and comparison charges before arithmetic; a budget rejection cannot produce a proof or alter completed counters.
 
-`BudgetCounters::total()` sums all counters in `u128` for coarse reporting. `QueryStats` snapshots counters plus maximum refinement depth reached. Golden fixture `tests/fixtures/stage0_scalar.json` pins exact counter values for a fixed deterministic operation sequence.
+`BudgetCounters::total()` sums all counters in `u128` for coarse reporting. `QueryStats` snapshots counters plus maximum refinement depth reached. Golden fixture `tests/fixtures/stage0_scalar.json` pins exact counter values for a fixed deterministic operation sequence; `tests/fixtures/stage1_static.json` pins exact counters for every S01–S06 static vector.
+
+## Stage 1 exact geometry accounting (version 1)
+
+All geometry uses `Point2` and `Rational` checked methods; structural `Eq`, `Hash`, and `Rational::zero()` / `Rational::one()` remain free. No float predicate or hidden tolerance participates in classification. A charged operation that hits a numeric or budget limit returns an error before mutating any counter; static queries map these to `StaticOutcome::Undetermined` with `NumericLimit` or `BudgetExhausted`, never `Separated`.
+
+Explicit `distance_primitive_tests` charges, checked before the primitive's arithmetic:
+
+| Primitive | `distance_primitive_tests` |
+|---|---|
+| `orientation` | 1 per call |
+| `point_in_convex_polygon_inclusive` | 1 per edge visited (early exit on first outside edge) |
+| `segment_intersection` | 4 for orientation screen; +1 for collinear overlap selection, endpoint resolution, or exact crossing computation |
+| `point_segment_distance_sq` | 1 per call |
+| `twice_signed_area` (`ConvexPolygon::new`) | 1 |
+| `UnitRotation::new` | 1 |
+| `core_distance_sq` (point/point) | 1 |
+| `static_relation` / `static_relation_with_ids` | 1 per part-pair evaluation via `part_pair_static_calls`, charged before `classify_part_pair` |
+
+`PartPairStaticCalls` is charged once per `(part_a, part_b)` pair in canonical part order, before distance primitives; traversal stops at the first conflicting pair. When no pair conflicts, the smallest exact `distance_sq_core` pair is reported as the separation diagnostic. `StaticOutcome::Classified` boxes its `StaticRelation` so outcomes stay small in `no_std` builds.
+
+Validation and canonicalization rules:
+
+- `ConvexPolygon::new` rejects fewer than three vertices, duplicate or repeated vertices, zero signed area, and any vertex not strictly left of a directed edge. Clockwise input is reversed before the strict convexity check, then vertices are rotated to the lexicographically smallest `(x, y)` start.
+- `Footprint::from_parts` inserts parts into canonical order by core kind, canonical polygon vertices or point coordinates, and radius; duplicate identical parts are rejected. Overlapping distinct parts remain a union, never replaced by a convex hull.
+- `UnitRotation::new` requires exact `c² + s² = 1`. `Uncertainty` requires nonnegative `e`, `alpha`, and `c`; effective radius is `rho = r + e + c + R_K * min(alpha, 2)` with `R_K = max(|x| + |y|)` over each core, and clearance `c` is applied once.
+- `static_relation` canonicalizes the pair by exact structural content so argument reversal preserves classification, swaps witness roles, and charges identical counters. `static_relation_with_ids` canonicalizes by ascending distinct occupancy ID (rejecting equal IDs) with the same witness mapping.
+- Deterministic witness tie-breaking follows canonical part order, then canonical vertex order: vertex containment in the other core, edge intersections (lexicographically smallest overlap endpoint for collinear cases), then first minimum of vertex-to-edge distances from the first core and from the second core. If cores intersect or touch, `witness.a == witness.b` is a common core point; inflated-disk-only contact never fabricates a common-core witness.
 
 ## Determinism
 

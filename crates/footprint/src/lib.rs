@@ -1,11 +1,14 @@
+// Rust guideline compliant 2026-12-25
 #![forbid(unsafe_code)]
 #![cfg_attr(not(feature = "std"), no_std)]
 #![doc = "Footprint: conservative continuous spatiotemporal geometry for moving 2D rigid bodies."]
 //!
-//! This crate provides exact rational scalars, validated work accounting, and
-//! canonical exchange DTOs. All clearance results in later stages are bounded
-//! by [`diagnostics::WorkBudget`] and [`scalar::NumericLimits`]; exhausted
-//! work or numeric limits never produce `CertifiedClear`.
+//! This crate provides exact rational scalars, validated convex footprints,
+//! rigid poses with conservative uncertainty inflation, exact static distance
+//! and conflict predicates, validated work accounting, and canonical exchange
+//! DTOs. Every clearance result is bounded by [`diagnostics::WorkBudget`] and
+//! [`scalar::NumericLimits`]; exhausted work or numeric limits never produce
+//! `CertifiedClear`.
 //!
 //! The model is mathematical only. See `README.md` and `docs/SPEC.md` §0.3 for
 //! the safety boundary.
@@ -13,7 +16,10 @@
 extern crate alloc;
 
 pub mod diagnostics;
+pub mod distance;
+pub mod pose;
 pub mod scalar;
+pub mod shape;
 
 #[cfg(feature = "serde")]
 pub mod dto;
@@ -23,7 +29,14 @@ pub use diagnostics::{
     ModelError, ModelLimits, QueryConfig, QueryError, QueryStats, ScalarError, UnknownReason,
     WorkBudget,
 };
+pub use distance::{
+    ClosestPair, StaticOutcome, StaticRelation, core_distance_sq,
+    point_in_convex_polygon_inclusive, point_segment_distance_sq, segment_intersection,
+    static_relation, static_relation_with_ids,
+};
+pub use pose::{PlacedFootprint, PlacedPart, Pose, Uncertainty, UnitRotation};
 pub use scalar::{NumericLimits, Rational, Tick, Time, TimeEnd, TimeWindow};
+pub use shape::{ConvexCore, ConvexPolygon, Footprint, Part, Point2};
 
 #[cfg(feature = "serde")]
 pub use dto::SCHEMA_VERSION;

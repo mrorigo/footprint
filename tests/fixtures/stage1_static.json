@@ -1,0 +1,584 @@
+{
+  "schema_version": 1,
+  "algorithm_version": 1,
+  "numeric_limits": {
+    "input_bits": 64,
+    "canonical_bits": 512,
+    "scratch_bits": 1024,
+    "max_absolute_tick": 18446744073709551615
+  },
+  "model_limits": {
+    "max_parts": 64,
+    "max_vertices_per_polygon": 64,
+    "max_segments": 4096,
+    "max_scene_entries": 10000,
+    "max_certificate_bytes": 16777216
+  },
+  "budget_limits": {
+    "candidate_entries": 1000,
+    "segment_pair_visits": 1000,
+    "part_pair_static_calls": 1000,
+    "distance_primitive_tests": 100000,
+    "scalar_ops": 200000,
+    "scalar_comparisons": 100000,
+    "scalar_normalizations": 200000,
+    "temporal_cell_evaluations": 1000,
+    "departure_slab_evaluations": 1000,
+    "envelope_cells": 1000,
+    "certificate_bytes": 10000,
+    "max_refinement_depth": 64,
+    "max_result_spans": 1000
+  },
+  "cases": [
+    {
+      "id": "S01-circle-touch",
+      "a": {
+        "parts": [
+          {
+            "point": [
+              "0/1",
+              "0/1"
+            ],
+            "radius": "1/1"
+          }
+        ]
+      },
+      "b": {
+        "parts": [
+          {
+            "point": [
+              "2/1",
+              "0/1"
+            ],
+            "radius": "1/1"
+          }
+        ]
+      },
+      "expected": "ContactOrOverlap",
+      "distance_sq_core": "4/1",
+      "radius_sum": "2/1",
+      "counters": {
+        "candidate_entries": 0,
+        "segment_pair_visits": 0,
+        "part_pair_static_calls": 1,
+        "distance_primitive_tests": 1,
+        "scalar_ops": 23,
+        "scalar_comparisons": 2,
+        "scalar_normalizations": 23,
+        "temporal_cell_evaluations": 0,
+        "departure_slab_evaluations": 0,
+        "envelope_cells": 0,
+        "certificate_bytes": 0
+      }
+    },
+    {
+      "id": "S01-circle-separated",
+      "a": {
+        "parts": [
+          {
+            "point": [
+              "0/1",
+              "0/1"
+            ],
+            "radius": "1/1"
+          }
+        ]
+      },
+      "b": {
+        "parts": [
+          {
+            "point": [
+              "2001/1000",
+              "0/1"
+            ],
+            "radius": "1/1"
+          }
+        ]
+      },
+      "expected": "Separated",
+      "distance_sq_core": "4004001/1000000",
+      "radius_sum": "2/1",
+      "counters": {
+        "candidate_entries": 0,
+        "segment_pair_visits": 0,
+        "part_pair_static_calls": 1,
+        "distance_primitive_tests": 1,
+        "scalar_ops": 23,
+        "scalar_comparisons": 2,
+        "scalar_normalizations": 23,
+        "temporal_cell_evaluations": 0,
+        "departure_slab_evaluations": 0,
+        "envelope_cells": 0,
+        "certificate_bytes": 0
+      }
+    },
+    {
+      "id": "S01-circle-overlap",
+      "a": {
+        "parts": [
+          {
+            "point": [
+              "0/1",
+              "0/1"
+            ],
+            "radius": "1/1"
+          }
+        ]
+      },
+      "b": {
+        "parts": [
+          {
+            "point": [
+              "0/1",
+              "0/1"
+            ],
+            "radius": "1/1"
+          }
+        ]
+      },
+      "expected": "ContactOrOverlap",
+      "distance_sq_core": "0/1",
+      "radius_sum": "2/1",
+      "counters": {
+        "candidate_entries": 0,
+        "segment_pair_visits": 0,
+        "part_pair_static_calls": 1,
+        "distance_primitive_tests": 1,
+        "scalar_ops": 23,
+        "scalar_comparisons": 11,
+        "scalar_normalizations": 23,
+        "temporal_cell_evaluations": 0,
+        "departure_slab_evaluations": 0,
+        "envelope_cells": 0,
+        "certificate_bytes": 0
+      }
+    },
+    {
+      "id": "S02-rectangle-circle-touch",
+      "a": {
+        "parts": [
+          {
+            "polygon": [
+              [
+                "0/1",
+                "0/1"
+              ],
+              [
+                "2/1",
+                "0/1"
+              ],
+              [
+                "2/1",
+                "2/1"
+              ],
+              [
+                "0/1",
+                "2/1"
+              ]
+            ],
+            "radius": "0/1"
+          }
+        ]
+      },
+      "b": {
+        "parts": [
+          {
+            "point": [
+              "3/1",
+              "1/1"
+            ],
+            "radius": "1/1"
+          }
+        ]
+      },
+      "expected": "ContactOrOverlap",
+      "distance_sq_core": "1/1",
+      "radius_sum": "1/1",
+      "counters": {
+        "candidate_entries": 0,
+        "segment_pair_visits": 0,
+        "part_pair_static_calls": 1,
+        "distance_primitive_tests": 6,
+        "scalar_ops": 136,
+        "scalar_comparisons": 15,
+        "scalar_normalizations": 136,
+        "temporal_cell_evaluations": 0,
+        "departure_slab_evaluations": 0,
+        "envelope_cells": 0,
+        "certificate_bytes": 0
+      }
+    },
+    {
+      "id": "S02-rectangle-circle-separated",
+      "a": {
+        "parts": [
+          {
+            "polygon": [
+              [
+                "0/1",
+                "0/1"
+              ],
+              [
+                "2/1",
+                "0/1"
+              ],
+              [
+                "2/1",
+                "2/1"
+              ],
+              [
+                "0/1",
+                "2/1"
+              ]
+            ],
+            "radius": "0/1"
+          }
+        ]
+      },
+      "b": {
+        "parts": [
+          {
+            "point": [
+              "3/1",
+              "3/1"
+            ],
+            "radius": "1/1"
+          }
+        ]
+      },
+      "expected": "Separated",
+      "distance_sq_core": "2/1",
+      "radius_sum": "1/1",
+      "counters": {
+        "candidate_entries": 0,
+        "segment_pair_visits": 0,
+        "part_pair_static_calls": 1,
+        "distance_primitive_tests": 6,
+        "scalar_ops": 136,
+        "scalar_comparisons": 14,
+        "scalar_normalizations": 136,
+        "temporal_cell_evaluations": 0,
+        "departure_slab_evaluations": 0,
+        "envelope_cells": 0,
+        "certificate_bytes": 0
+      }
+    },
+    {
+      "id": "S02-circle-inside-polygon",
+      "a": {
+        "parts": [
+          {
+            "polygon": [
+              [
+                "0/1",
+                "0/1"
+              ],
+              [
+                "2/1",
+                "0/1"
+              ],
+              [
+                "2/1",
+                "2/1"
+              ],
+              [
+                "0/1",
+                "2/1"
+              ]
+            ],
+            "radius": "0/1"
+          }
+        ]
+      },
+      "b": {
+        "parts": [
+          {
+            "point": [
+              "1/1",
+              "1/1"
+            ],
+            "radius": "1/10"
+          }
+        ]
+      },
+      "expected": "ContactOrOverlap",
+      "distance_sq_core": "0/1",
+      "radius_sum": "1/10",
+      "counters": {
+        "candidate_entries": 0,
+        "segment_pair_visits": 0,
+        "part_pair_static_calls": 1,
+        "distance_primitive_tests": 4,
+        "scalar_ops": 70,
+        "scalar_comparisons": 5,
+        "scalar_normalizations": 70,
+        "temporal_cell_evaluations": 0,
+        "departure_slab_evaluations": 0,
+        "envelope_cells": 0,
+        "certificate_bytes": 0
+      }
+    },
+    {
+      "id": "S03-crossing-rectangles",
+      "a": {
+        "parts": [
+          {
+            "polygon": [
+              [
+                "-2/1",
+                "-1/2"
+              ],
+              [
+                "2/1",
+                "-1/2"
+              ],
+              [
+                "2/1",
+                "1/2"
+              ],
+              [
+                "-2/1",
+                "1/2"
+              ]
+            ],
+            "radius": "0/1"
+          }
+        ]
+      },
+      "b": {
+        "parts": [
+          {
+            "polygon": [
+              [
+                "-1/2",
+                "-2/1"
+              ],
+              [
+                "1/2",
+                "-2/1"
+              ],
+              [
+                "1/2",
+                "2/1"
+              ],
+              [
+                "-1/2",
+                "2/1"
+              ]
+            ],
+            "radius": "0/1"
+          }
+        ]
+      },
+      "expected": "ContactOrOverlap",
+      "distance_sq_core": "0/1",
+      "radius_sum": "0/1",
+      "counters": {
+        "candidate_entries": 0,
+        "segment_pair_visits": 0,
+        "part_pair_static_calls": 1,
+        "distance_primitive_tests": 29,
+        "scalar_ops": 279,
+        "scalar_comparisons": 10,
+        "scalar_normalizations": 279,
+        "temporal_cell_evaluations": 0,
+        "departure_slab_evaluations": 0,
+        "envelope_cells": 0,
+        "certificate_bytes": 0
+      }
+    },
+    {
+      "id": "S05-compound-clear",
+      "a": {
+        "parts": [
+          {
+            "point": [
+              "-3/1",
+              "0/1"
+            ],
+            "radius": "1/1"
+          },
+          {
+            "point": [
+              "3/1",
+              "0/1"
+            ],
+            "radius": "1/1"
+          }
+        ]
+      },
+      "b": {
+        "parts": [
+          {
+            "point": [
+              "0/1",
+              "0/1"
+            ],
+            "radius": "1/1"
+          }
+        ]
+      },
+      "expected": "Separated",
+      "distance_sq_core": "9/1",
+      "radius_sum": "2/1",
+      "counters": {
+        "candidate_entries": 0,
+        "segment_pair_visits": 0,
+        "part_pair_static_calls": 2,
+        "distance_primitive_tests": 2,
+        "scalar_ops": 38,
+        "scalar_comparisons": 4,
+        "scalar_normalizations": 38,
+        "temporal_cell_evaluations": 0,
+        "departure_slab_evaluations": 0,
+        "envelope_cells": 0,
+        "certificate_bytes": 0
+      }
+    },
+    {
+      "id": "S05-compound-conflict",
+      "a": {
+        "parts": [
+          {
+            "point": [
+              "-3/1",
+              "0/1"
+            ],
+            "radius": "1/1"
+          },
+          {
+            "point": [
+              "3/1",
+              "0/1"
+            ],
+            "radius": "1/1"
+          }
+        ]
+      },
+      "b": {
+        "parts": [
+          {
+            "point": [
+              "2/1",
+              "0/1"
+            ],
+            "radius": "1/1"
+          }
+        ]
+      },
+      "expected": "ContactOrOverlap",
+      "distance_sq_core": "1/1",
+      "radius_sum": "2/1",
+      "counters": {
+        "candidate_entries": 0,
+        "segment_pair_visits": 0,
+        "part_pair_static_calls": 2,
+        "distance_primitive_tests": 2,
+        "scalar_ops": 38,
+        "scalar_comparisons": 3,
+        "scalar_normalizations": 38,
+        "temporal_cell_evaluations": 0,
+        "departure_slab_evaluations": 0,
+        "envelope_cells": 0,
+        "certificate_bytes": 0
+      }
+    },
+    {
+      "id": "S06-uncertainty-contact",
+      "a": {
+        "parts": [
+          {
+            "point": [
+              "0/1",
+              "0/1"
+            ],
+            "radius": "1/1"
+          }
+        ],
+        "uncertainty": {
+          "position": "1/4",
+          "angle": "0/1",
+          "clearance": "0/1"
+        }
+      },
+      "b": {
+        "parts": [
+          {
+            "point": [
+              "5/2",
+              "0/1"
+            ],
+            "radius": "1/1"
+          }
+        ],
+        "uncertainty": {
+          "position": "0/1",
+          "angle": "0/1",
+          "clearance": "1/4"
+        }
+      },
+      "expected": "ContactOrOverlap",
+      "distance_sq_core": "25/4",
+      "radius_sum": "5/2",
+      "counters": {
+        "candidate_entries": 0,
+        "segment_pair_visits": 0,
+        "part_pair_static_calls": 1,
+        "distance_primitive_tests": 1,
+        "scalar_ops": 23,
+        "scalar_comparisons": 2,
+        "scalar_normalizations": 23,
+        "temporal_cell_evaluations": 0,
+        "departure_slab_evaluations": 0,
+        "envelope_cells": 0,
+        "certificate_bytes": 0
+      }
+    },
+    {
+      "id": "S06-uncertainty-separated",
+      "a": {
+        "parts": [
+          {
+            "point": [
+              "0/1",
+              "0/1"
+            ],
+            "radius": "1/1"
+          }
+        ],
+        "uncertainty": {
+          "position": "1/4",
+          "angle": "0/1",
+          "clearance": "0/1"
+        }
+      },
+      "b": {
+        "parts": [
+          {
+            "point": [
+              "5/2",
+              "0/1"
+            ],
+            "radius": "1/1"
+          }
+        ]
+      },
+      "expected": "Separated",
+      "distance_sq_core": "25/4",
+      "radius_sum": "9/4",
+      "counters": {
+        "candidate_entries": 0,
+        "segment_pair_visits": 0,
+        "part_pair_static_calls": 1,
+        "distance_primitive_tests": 1,
+        "scalar_ops": 23,
+        "scalar_comparisons": 2,
+        "scalar_normalizations": 23,
+        "temporal_cell_evaluations": 0,
+        "departure_slab_evaluations": 0,
+        "envelope_cells": 0,
+        "certificate_bytes": 0
+      }
+    }
+  ]
+}
