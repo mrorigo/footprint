@@ -204,7 +204,7 @@ Do not silently choose an interpretation that could weaken invariant F. Record r
 3. **Universal conflict inequality asymmetry (Stage 5):** §10.4 specifies `D2 <= (rho - deltaB)²` with candidate frozen at `u*`; confirm that `deltaA = 0` is indeed the intended rule and that `u*` sampled at segment endpoints/midpoints covers the stated deterministic sample set.
 4. **Stationary window tail threshold at `u64::MAX` (Stage 5):** §10.6 says to report an indeterminate tail if `max(N, floor(max explicit endpoint)+1)` is unrepresentable; confirm whether any additional direct absence proof is allowed when the scene has no indefinite tails.
 5. **Certificate and DTO v1 exact shapes (Stage 0/3):** §12 states DTO details are published in `docs/model.md`; finalize field names, version strings, frame/unit metadata schema, and certificate byte limit before freezing fixtures so later stages do not churn.
-6. **Chart boundary continuity (Stage 2):** at `z = ±1`, `C = 0` and `S = ±1` exactly, so adjacent quadrants agree; confirm the canonical quadrant choice for exact quarter-turn endpoints so certificates bind a unique pose representation.
+6. **Chart boundary continuity (Stage 2, resolved by D-008):** adjacent segments compare exact endpoint `(c, s)` pairs. The chart's `quadrant,z` input is retained because it defines the interior interpolation; equivalent endpoint representations remain distinct motion models.
 7. **`serde` without `std` (Stage 0/6):** verify `serde` with `default-features = false, features = ["alloc", "derive"]` supports DTO validation under `no_std`; document if JSON DTOs require `std` in CLI only.
 
 ## Final report template (per §19)

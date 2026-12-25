@@ -81,6 +81,26 @@ Golden fixture `tests/fixtures/stage0_scalar.json` pins canonical outputs and ex
 | `cargo doc --workspace --no-deps` | pass |
 | `cargo check -p footprint --target wasm32-unknown-unknown --no-default-features [--features serde]` | pass (compile only) |
 
+## D-008 (Stage 2) — exact motion charts and conservative swept boxes
+
+**Decision:** Piecewise linear/cubic translation and constant/quarter-turn chart rotation use exact rational evaluation. Segment domains are positive and closed; a motion is contiguous and validates exact translation and `(c, s)` endpoint continuity. Chart endpoint poses are compared by their exact unit-rotation pair; the implementation does not rewrite a chart's `quadrant,z` representation, since interior interpolation is bound to that representation. `swept_boxes` uses restricted de Casteljau controls, midpoint translation/pose and the spec's `Bp + min(2 R_K, 2 R_K Dz)` deformation bound. A parent box is retained as `Coarse` when refinement cannot finish; no partial child partition is returned as complete.
+
+**Evidence:** `crates/footprint/tests/stage2_motion_bounds.rs` passes M01 chart endpoint and adjacent-chart continuity, exact motion continuity/segment-limit rejection, M02 exact cubic midpoint and sample-based enclosure diagnostics, B01 rotating rod endpoint enclosure/contact, stationary tail coverage, and budget-exhausted coarse fallback. The full workspace gates below include five Stage 2 tests.
+
+## Stage 2 verification evidence (local, rustc 1.99.1 / cargo 1.99.1, macOS aarch64)
+
+| Command | Result |
+|---|---|
+| `cargo fmt --all -- --check` | pass |
+| `cargo clippy --workspace --all-targets --all-features --offline -- -D warnings` | pass |
+| `cargo test --workspace --offline` | 10 unit + 3 golden + 5 Stage 1 + 5 Stage 2 + 3 oracle + 3 CLI tests pass (29 total) |
+| `cargo test --workspace --release --offline` | pass (29 tests) |
+| `cargo +1.85.0 test --workspace --all-features --offline` | pass (29 tests) |
+| `cargo check -p footprint --no-default-features --offline` | pass (`no_std + alloc`) |
+| `cargo check -p footprint --no-default-features --features serde --offline` | pass (`serde` without `std`) |
+| `cargo doc --workspace --no-deps --offline` | pass |
+| `cargo check -p footprint --target wasm32-unknown-unknown --no-default-features [--features serde] --offline` | pass (compile only) |
+
 ## Open review items from `docs/PLAN.md` §9
 
 Not yet resolved (deferred to the stage that needs them; none affects Stage 0 clearance invariants):
@@ -90,5 +110,4 @@ Not yet resolved (deferred to the stage that needs them; none affects Stage 0 cl
 3. Universal conflict inequality asymmetry in §10.4 (Stage 5).
 4. Stationary tail threshold at `u64::MAX` in §10.6 (Stage 5).
 5. Certificate and full DTO v1 field shapes (Stage 0/3/5).
-6. Canonical quadrant choice for exact quarter-turn endpoints (Stage 2).
-7. `serde` without `std` support for DTO validation (Stage 0/6).
+6. `serde` without `std` support for DTO validation (Stage 0/6).

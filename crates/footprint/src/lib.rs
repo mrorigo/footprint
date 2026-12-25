@@ -4,9 +4,10 @@
 #![doc = "Footprint: conservative continuous spatiotemporal geometry for moving 2D rigid bodies."]
 //!
 //! This crate provides exact rational scalars, validated convex footprints,
-//! rigid poses with conservative uncertainty inflation, exact static distance
-//! and conflict predicates, validated work accounting, and canonical exchange
-//! DTOs. Every clearance result is bounded by [`diagnostics::WorkBudget`] and
+//! rigid poses with conservative uncertainty inflation, piecewise exact motion,
+//! conservative swept spatial bounds, exact static distance and conflict
+//! predicates, validated work accounting, and canonical exchange DTOs. Every
+//! clearance result is bounded by [`diagnostics::WorkBudget`] and
 //! [`scalar::NumericLimits`]; exhausted work or numeric limits never produce
 //! `CertifiedClear`.
 //!
@@ -15,8 +16,10 @@
 
 extern crate alloc;
 
+pub mod bounds;
 pub mod diagnostics;
 pub mod distance;
+pub mod motion;
 pub mod pose;
 pub mod scalar;
 pub mod shape;
@@ -24,6 +27,9 @@ pub mod shape;
 #[cfg(feature = "serde")]
 pub mod dto;
 
+pub use bounds::{
+    Aabb, EnvelopeOptions, EnvelopeResult, EnvelopeStatus, SpatialEnvelope, TimedBox, swept_boxes,
+};
 pub use diagnostics::{
     ALGORITHM_VERSION, BudgetCounter, BudgetCounters, BudgetError, BudgetLimits, Completion,
     ModelError, ModelLimits, QueryConfig, QueryError, QueryStats, ScalarError, UnknownReason,
@@ -34,6 +40,7 @@ pub use distance::{
     point_in_convex_polygon_inclusive, point_segment_distance_sq, segment_intersection,
     static_relation, static_relation_with_ids,
 };
+pub use motion::{Motion, Occupancy, Rotation, Segment, Translation};
 pub use pose::{PlacedFootprint, PlacedPart, Pose, Uncertainty, UnitRotation};
 pub use scalar::{NumericLimits, Rational, Tick, Time, TimeEnd, TimeWindow};
 pub use shape::{ConvexCore, ConvexPolygon, Footprint, Part, Point2};

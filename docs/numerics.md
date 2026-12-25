@@ -86,3 +86,26 @@ Validation and canonicalization rules:
 ## Determinism
 
 Identical validated input, configuration, numeric limits, work limits, and algorithm version produce identical logical outputs and counters. Ordered vectors and canonical sorting are used everywhere; no unordered maps, random tie-breaking, or wall clock in algorithmic code. Serde JSON semantic equality (not byte-level canonical serialization) is normative for DTO v1.
+
+## Stage 2 motion and envelope accounting (version 1)
+
+Motion evaluation uses the same checked rational operations and comparison
+charges as Stage 0. `UnitRotation::new` charges one `DistancePrimitiveTests`
+operation every time a chart pose is materialized; constant rotations reuse an
+already validated value. `EnvelopeCells` is charged before each cell's
+midpoint pose and enclosure are computed, including each attempted child in
+left-before-right refinement. If a parent enclosure was completed but a child
+charge is refused, that valid parent enclosure is returned with
+`EnvelopeStatus::Coarse` and `BudgetExhausted`. If the first cell charge is
+refused, or no valid bound can be constructed within numeric limits, the
+result is `Indeterminate` with no envelope. A partial set of child boxes is
+discarded when a parent coarse fallback is used.
+
+Translation restrictions are exact de Casteljau splits. The translation
+deformation term is the sum of maximum absolute x and y deviations of the
+restricted control points from the interval midpoint translation. For chart
+rotation, `Dz` is the maximum absolute difference between the midpoint `z` and
+either interval endpoint `z`; the rotational term is
+`min(2 * R_K, 2 * R_K * Dz)`. Static midpoint core AABBs are expanded by the
+sum of this deformation and the part's effective radius. The box is valid for
+all real times in the closed interval, including endpoints.

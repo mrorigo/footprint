@@ -18,7 +18,7 @@ Callers must establish that nominal trajectories, loaded bodies, calibration, lo
 
 ## Status
 
-Stages 0 and 1 (scaffold/numeric foundation and shapes/exact static geometry) are implemented. Subsequent stages follow §18 of the specification in order: motion/bounds, certified CCD, indexed scenes, departure/stationary windows, hardening/publication.
+Stages 0–2 (exact numeric foundation, static geometry, continuous motion, and swept bounds) are implemented. Subsequent stages follow §18 of the specification in order: certified CCD, indexed scenes, departure/stationary windows, hardening/publication.
 
 Implemented in Stage 0:
 
@@ -31,6 +31,13 @@ Implemented in Stage 1:
 - `UnitRotation` (exact `c² + s² = 1`), `Pose`, `Uncertainty` with conservative `rho = r + e + c + R_K * min(alpha, 2)`, and `PlacedFootprint`.
 - Exact static primitives (`orientation`, `point_in_convex_polygon_inclusive`, `segment_intersection`, `point_segment_distance_sq`, `core_distance_sq`) and `static_relation` / `static_relation_with_ids` returning `StaticOutcome::Classified` or `StaticOutcome::Undetermined`; touching and inflated-disk contact are conflicts, never clearance.
 - S01–S06 golden vectors with exact counter pins and a 300-case fixed-seed differential test against an independent exact oracle.
+
+Implemented in Stage 2:
+
+- Exact linear and cubic Bézier translation, constant rational rotations, and quarter-turn chart rotations with exact endpoint and continuity validation.
+- Contiguous finite motions, optional stationary tails, and immutable occupancies with exact pose evaluation.
+- Conservative timed AABBs from restricted translation controls and midpoint deformation bounds; deterministic left-first refinement reports complete, coarse, or indeterminate status explicitly.
+- M01/M02/B01 motion and envelope checks, including a budget-exhausted coarse enclosure and stationary-tail coverage.
 
 ## Building and testing
 
@@ -59,6 +66,7 @@ cargo run -p footprint-cli -- validate tests/fixtures/stage0_validate.json
 - [`docs/SPEC.md`](docs/SPEC.md) — normative specification
 - [`docs/PLAN.md`](docs/PLAN.md) — staged implementation plan and acceptance gates
 - [`docs/numerics.md`](docs/numerics.md) — exact scalar model, bit limits, and budget accounting
+- [`docs/model.md`](docs/model.md) — motion representation, swept-box proof, and adapter obligations
 - [`docs/decisions.md`](docs/decisions.md) — dependency evidence and recorded decisions
 - [`tests/fixtures/`](tests/fixtures/) — golden fixtures
 
