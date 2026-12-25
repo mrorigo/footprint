@@ -13,6 +13,7 @@
     },
     "budget": {
       "candidate_entries": 100,
+      "index_box_visits": 1000000,
       "segment_pair_visits": 1000,
       "part_pair_static_calls": 10000,
       "distance_primitive_tests": 10000,

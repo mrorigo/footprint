@@ -111,6 +111,7 @@ fn fixture_limits(root: &Value) -> (NumericLimits, ModelLimits, BudgetLimits) {
     };
     let limits = BudgetLimits {
         candidate_entries: u64_field(root, "budget_limits", "candidate_entries"),
+        index_box_visits: u64_field(root, "budget_limits", "index_box_visits"),
         segment_pair_visits: u64_field(root, "budget_limits", "segment_pair_visits"),
         part_pair_static_calls: u64_field(root, "budget_limits", "part_pair_static_calls"),
         distance_primitive_tests: u64_field(root, "budget_limits", "distance_primitive_tests"),
@@ -136,6 +137,7 @@ fn fixture_counters(case: &Value) -> BudgetCounters {
     let field = |name: &str| case["counters"][name].as_u64().unwrap();
     BudgetCounters {
         candidate_entries: field("candidate_entries"),
+        index_box_visits: field("index_box_visits"),
         segment_pair_visits: field("segment_pair_visits"),
         part_pair_static_calls: field("part_pair_static_calls"),
         distance_primitive_tests: field("distance_primitive_tests"),

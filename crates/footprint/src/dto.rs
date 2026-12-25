@@ -267,6 +267,7 @@ impl NumericLimitsDto {
 #[serde(deny_unknown_fields)]
 pub struct BudgetLimitsDto {
     pub candidate_entries: u64,
+    pub index_box_visits: u64,
     pub segment_pair_visits: u64,
     pub part_pair_static_calls: u64,
     pub distance_primitive_tests: u64,
@@ -285,6 +286,7 @@ impl BudgetLimitsDto {
     pub fn parse(&self) -> BudgetLimits {
         BudgetLimits {
             candidate_entries: self.candidate_entries,
+            index_box_visits: self.index_box_visits,
             segment_pair_visits: self.segment_pair_visits,
             part_pair_static_calls: self.part_pair_static_calls,
             distance_primitive_tests: self.distance_primitive_tests,
@@ -614,6 +616,7 @@ pub struct ValidatedPairRequest {
 #[serde(deny_unknown_fields)]
 pub struct CountersDto {
     pub candidate_entries: u64,
+    pub index_box_visits: u64,
     pub segment_pair_visits: u64,
     pub part_pair_static_calls: u64,
     pub distance_primitive_tests: u64,
@@ -631,6 +634,7 @@ impl From<&BudgetCounters> for CountersDto {
     fn from(c: &BudgetCounters) -> Self {
         Self {
             candidate_entries: c.candidate_entries,
+            index_box_visits: c.index_box_visits,
             segment_pair_visits: c.segment_pair_visits,
             part_pair_static_calls: c.part_pair_static_calls,
             distance_primitive_tests: c.distance_primitive_tests,
@@ -1117,7 +1121,7 @@ mod tests {
             "limits": {
                 "numeric": {"input_bits": 64, "canonical_bits": 512, "scratch_bits": 1024, "max_absolute_tick": 18_446_744_073_709_551_615_u64},
                 "budget": {
-                    "candidate_entries": 100, "segment_pair_visits": 100,
+                    "candidate_entries": 100, "index_box_visits": 1000, "segment_pair_visits": 100,
                     "part_pair_static_calls": 100, "distance_primitive_tests": 100,
                     "scalar_ops": 1000, "scalar_comparisons": 1000, "scalar_normalizations": 1000,
                     "temporal_cell_evaluations": 100, "departure_slab_evaluations": 100,
@@ -1149,7 +1153,7 @@ mod tests {
             "limits": {
                 "numeric": {"input_bits": 64, "canonical_bits": 512, "scratch_bits": 1024, "max_absolute_tick": 18_446_744_073_709_551_615_u64},
                 "budget": {
-                    "candidate_entries": 100, "segment_pair_visits": 100,
+                    "candidate_entries": 100, "index_box_visits": 1000, "segment_pair_visits": 100,
                     "part_pair_static_calls": 100, "distance_primitive_tests": 100,
                     "scalar_ops": 1000, "scalar_comparisons": 1000, "scalar_normalizations": 1000,
                     "temporal_cell_evaluations": 100, "departure_slab_evaluations": 100,
@@ -1184,7 +1188,7 @@ mod tests {
         let limits = json!({
             "numeric": {"input_bits": 64, "canonical_bits": 512, "scratch_bits": 1024,
                         "max_absolute_tick": 18_446_744_073_709_551_615_u64},
-            "budget": {"candidate_entries": 100, "segment_pair_visits": 100,
+            "budget": {"candidate_entries": 100, "index_box_visits": 1000, "segment_pair_visits": 100,
                        "part_pair_static_calls": 1000, "distance_primitive_tests": 1000,
                        "scalar_ops": 10000, "scalar_comparisons": 10000,
                        "scalar_normalizations": 10000, "temporal_cell_evaluations": 1000,
@@ -1231,7 +1235,7 @@ mod tests {
             "limits": {
                 "numeric": {"input_bits": 64, "canonical_bits": 512, "scratch_bits": 1024,
                             "max_absolute_tick": 18_446_744_073_709_551_615_u64},
-                "budget": {"candidate_entries": 100, "segment_pair_visits": 100,
+                "budget": {"candidate_entries": 100, "index_box_visits": 1000, "segment_pair_visits": 100,
                            "part_pair_static_calls": 1000, "distance_primitive_tests": 1000,
                            "scalar_ops": 10000, "scalar_comparisons": 10000,
                            "scalar_normalizations": 10000, "temporal_cell_evaluations": 1000,

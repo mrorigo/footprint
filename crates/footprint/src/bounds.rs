@@ -327,20 +327,9 @@ pub fn swept_boxes(
             let Ok(time) = TimeWindow::new(tail_start, window.end().clone(), limits, budget) else {
                 return Ok(indeterminate(UnknownReason::NumericLimit));
             };
-            let final_segment = motion
-                .segments()
-                .last()
-                .ok_or(QueryError::InternalInvariantViolation)?;
-            let tail_time = TimeWindow::singleton(motion.finite_end().clone());
-            let stationary = enclosure_for_segment(
-                occupancy,
-                final_segment,
-                motion.segments().len() - 1,
-                &tail_time.start().clone(),
-                &tail_time.end().clone(),
-                limits,
-                budget,
-            );
+            let pose = motion.pose_at(motion.finite_end(), limits, budget);
+            let stationary =
+                pose.and_then(|pose| stationary_tail_boxes(occupancy, pose, &time, limits, budget));
             match stationary {
                 Ok(mut tail_boxes) => {
                     for entry in &mut tail_boxes {
@@ -352,7 +341,7 @@ pub fn swept_boxes(
                     return Ok(EnvelopeResult {
                         envelope: None,
                         status: EnvelopeStatus::Indeterminate,
-                        reason: Some(error),
+                        reason: Some(error.into()),
                     });
                 }
             }
@@ -372,6 +361,41 @@ pub fn swept_boxes(
         },
         reason: unmet_reason,
     })
+}
+
+fn stationary_tail_boxes(
+    occupancy: &Occupancy,
+    pose: crate::pose::Pose,
+    time: &TimeWindow,
+    limits: &NumericLimits,
+    budget: &mut WorkBudget,
+) -> Result<Vec<TimedBox>, ScalarError> {
+    let placed = crate::pose::PlacedFootprint::with_uncertainty(
+        occupancy.footprint().clone(),
+        pose,
+        occupancy.uncertainty().clone(),
+        limits,
+        budget,
+    )
+    .map_err(|_| ScalarError::NumericLimit)?;
+    occupancy
+        .footprint()
+        .parts()
+        .iter()
+        .zip(placed.part_placements(limits, budget)?)
+        .enumerate()
+        .map(|(part_index, (part, placed_part))| {
+            let core = core_aabb(placed_part.core(), limits, budget)?;
+            let bounds = core.expanded(placed_part.rho(), limits, budget)?;
+            let _ = part;
+            Ok(TimedBox {
+                time: time.clone(),
+                bounds,
+                part_index,
+                segment_index: occupancy.motion().segments().len() - 1,
+            })
+        })
+        .collect()
 }
 
 fn indeterminate(reason: UnknownReason) -> EnvelopeResult {

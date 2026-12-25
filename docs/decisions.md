@@ -154,3 +154,13 @@ Not yet resolved (deferred to the stage that needs them; none affects Stage 0 cl
 4. Stationary tail threshold at `u64::MAX` in §10.6 (Stage 5).
 5. Certificate and full DTO v1 field shapes (resolved for pair/swept-box requests by D-009; other later DTOs remain future work).
 6. `serde` without `std` support for DTO validation (Stage 0/6).
+
+## D-010 (Stage 4) — exact temporal sweep and traversal budget
+
+The first index uses a checked exact-start-time sort, then inclusive timed-box and AABB filtering. Stable ties use occupancy ID, segment index, and part index. `index_box_visits` bounds index construction and query traversal separately from `candidate_entries`, which counts distinct occupancies admitted to narrow-phase checking. Exact comparisons retain the common scalar comparison accounting. Complete coarse boxes remain valid; indeterminate envelopes reject index construction. The index retains its exact immutable `Scene` snapshot and rejects structurally stale or version-mismatched queries.
+
+## Stage 4 verification evidence
+
+`scene_index.rs` checks canonical insertion order, duplicate ID rejection, deduplication and exclusion ordering, version mismatch, disjoint-time shared-space rejection, closed temporal boundary contact, and indexed-versus-brute pair classification over 24 deterministic sparse occupancies. Release workload output for 10, 100, 1,000, and 10,000 sparse occupancies is recorded in `docs/numerics.md`. Full workspace gate results are recorded after final verification.
+
+Final Stage 4 gate (local macOS aarch64, rustc/cargo 1.99.1): `cargo fmt --all -- --check`, workspace Clippy with all targets/features and `-D warnings`, `cargo test --workspace`, release workspace tests, `cargo +1.85.0 test --workspace --all-features`, no-default-feature checks with and without serde, workspace docs, and `wasm32-unknown-unknown` checks with and without serde all passed. Four scene-index tests pass in debug, release, and MSRV runs. The benchmark command was rerun after final tail and accounting fixes; its latest output is in `docs/numerics.md`.

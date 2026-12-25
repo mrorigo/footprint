@@ -143,3 +143,20 @@ by which it exceeds the in-memory representation size. Thus CLI counters
 report the larger of the typed representation and wire encoding; neither cap
 can truncate a certificate and both failures mark the certificate unavailable
 while preserving the independently established `CertifiedClear` result.
+
+## Scene index accounting (version 1)
+
+`index_box_visits` bounds broad-phase traversal independently of candidate narrow-phase work. Index construction charges one visit per scene entry before building that entry's conservative timed boxes. A scene query charges one visit before examining each time-sorted indexed box; exhaustion returns `Undetermined` with `BudgetExhausted`. `candidate_entries` charges once for each distinct scene occupancy admitted by a timed and inclusive-AABB hit, even when multiple segment/part boxes match. Exact start-time and interval comparisons charge `scalar_comparisons` through `Rational::cmp_checked`; exact AABB comparisons do likewise. Deterministic bottom-up index sorting performs exact comparisons and uses no unbudgeted floating-point key.
+
+## Scene index workload evidence
+
+`cargo run --release -p footprint --example scene_index_workload` on the local macOS aarch64 host (rustc/cargo 1.99.1, default features, one run per size) used sparse stationary circles at ten-unit spacing with unit radius and one query at the first occupancy. Results:
+
+| Occupancies | Indexed boxes | Broad-phase candidates | Brute pair checks | Build ms | Query µs | Index box visits |
+|---:|---:|---:|---:|---:|---:|---:|
+| 10 | 10 | 1 | 10 | 0.259 | 57.666 | 10 |
+| 100 | 100 | 1 | 100 | 2.047 | 76.500 | 100 |
+| 1,000 | 1,000 | 1 | 1,000 | 22.851 | 224.791 | 1,000 |
+| 10,000 | 10,000 | 1 | 10,000 | 123.937 | 943.041 | 10,000 |
+
+This records candidate reduction for the sparse workload, not a latency guarantee. The baseline temporal sweep still inspects time-relevant boxes; a spatial hierarchy remains a separately measured optimization.

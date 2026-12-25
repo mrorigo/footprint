@@ -116,7 +116,7 @@ fn golden_rejects_malformed_or_limited_requests() {
 
     let mut zero = base.clone();
     zero["limits"]["budget"] = serde_json::json!({
-        "candidate_entries": 0, "segment_pair_visits": 0,
+        "candidate_entries": 0, "index_box_visits": 0, "segment_pair_visits": 0,
         "part_pair_static_calls": 0, "distance_primitive_tests": 0,
         "scalar_ops": 0, "scalar_comparisons": 0, "scalar_normalizations": 0,
         "temporal_cell_evaluations": 0, "departure_slab_evaluations": 0,

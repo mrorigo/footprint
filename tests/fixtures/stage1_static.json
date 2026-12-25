@@ -27,7 +27,8 @@
     "envelope_cells": 1000,
     "certificate_bytes": 10000,
     "max_refinement_depth": 64,
-    "max_result_spans": 1000
+    "max_result_spans": 1000,
+    "index_box_visits": 1000000
   },
   "cases": [
     {
@@ -68,7 +69,8 @@
         "temporal_cell_evaluations": 0,
         "departure_slab_evaluations": 0,
         "envelope_cells": 0,
-        "certificate_bytes": 0
+        "certificate_bytes": 0,
+        "index_box_visits": 0
       }
     },
     {
@@ -109,7 +111,8 @@
         "temporal_cell_evaluations": 0,
         "departure_slab_evaluations": 0,
         "envelope_cells": 0,
-        "certificate_bytes": 0
+        "certificate_bytes": 0,
+        "index_box_visits": 0
       }
     },
     {
@@ -150,7 +153,8 @@
         "temporal_cell_evaluations": 0,
         "departure_slab_evaluations": 0,
         "envelope_cells": 0,
-        "certificate_bytes": 0
+        "certificate_bytes": 0,
+        "index_box_visits": 0
       }
     },
     {
@@ -205,7 +209,8 @@
         "temporal_cell_evaluations": 0,
         "departure_slab_evaluations": 0,
         "envelope_cells": 0,
-        "certificate_bytes": 0
+        "certificate_bytes": 0,
+        "index_box_visits": 0
       }
     },
     {
@@ -260,7 +265,8 @@
         "temporal_cell_evaluations": 0,
         "departure_slab_evaluations": 0,
         "envelope_cells": 0,
-        "certificate_bytes": 0
+        "certificate_bytes": 0,
+        "index_box_visits": 0
       }
     },
     {
@@ -315,7 +321,8 @@
         "temporal_cell_evaluations": 0,
         "departure_slab_evaluations": 0,
         "envelope_cells": 0,
-        "certificate_bytes": 0
+        "certificate_bytes": 0,
+        "index_box_visits": 0
       }
     },
     {
@@ -384,7 +391,8 @@
         "temporal_cell_evaluations": 0,
         "departure_slab_evaluations": 0,
         "envelope_cells": 0,
-        "certificate_bytes": 0
+        "certificate_bytes": 0,
+        "index_box_visits": 0
       }
     },
     {
@@ -432,7 +440,8 @@
         "temporal_cell_evaluations": 0,
         "departure_slab_evaluations": 0,
         "envelope_cells": 0,
-        "certificate_bytes": 0
+        "certificate_bytes": 0,
+        "index_box_visits": 0
       }
     },
     {
@@ -480,7 +489,8 @@
         "temporal_cell_evaluations": 0,
         "departure_slab_evaluations": 0,
         "envelope_cells": 0,
-        "certificate_bytes": 0
+        "certificate_bytes": 0,
+        "index_box_visits": 0
       }
     },
     {
@@ -531,7 +541,8 @@
         "temporal_cell_evaluations": 0,
         "departure_slab_evaluations": 0,
         "envelope_cells": 0,
-        "certificate_bytes": 0
+        "certificate_bytes": 0,
+        "index_box_visits": 0
       }
     },
     {
@@ -577,7 +588,8 @@
         "temporal_cell_evaluations": 0,
         "departure_slab_evaluations": 0,
         "envelope_cells": 0,
-        "certificate_bytes": 0
+        "certificate_bytes": 0,
+        "index_box_visits": 0
       }
     }
   ]

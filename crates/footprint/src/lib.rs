@@ -20,6 +20,7 @@ pub mod bounds;
 pub mod ccd;
 pub mod diagnostics;
 pub mod distance;
+pub mod index;
 pub mod motion;
 pub mod pose;
 pub mod scalar;
@@ -44,6 +45,10 @@ pub use distance::{
     ClosestPair, StaticOutcome, StaticRelation, core_distance_sq,
     point_in_convex_polygon_inclusive, point_segment_distance_sq, segment_intersection,
     static_relation, static_relation_with_ids,
+};
+pub use index::{
+    IndexBuildError, IndexedBox, OccupancyId, Scene, SceneEntry, SceneIndex, SceneOutcome,
+    SceneVersion, classify_scene,
 };
 pub use motion::{Motion, Occupancy, Rotation, Segment, Translation};
 pub use pose::{PlacedFootprint, PlacedPart, Pose, Uncertainty, UnitRotation};

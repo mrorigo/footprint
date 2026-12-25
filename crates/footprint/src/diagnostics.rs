@@ -18,6 +18,7 @@ pub const ALGORITHM_VERSION: u32 = 1;
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Hash)]
 pub struct BudgetCounters {
     pub candidate_entries: u64,
+    pub index_box_visits: u64,
     pub segment_pair_visits: u64,
     pub part_pair_static_calls: u64,
     pub distance_primitive_tests: u64,
@@ -34,6 +35,7 @@ pub struct BudgetCounters {
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Hash)]
 pub enum BudgetCounter {
     CandidateEntries,
+    IndexBoxVisits,
     SegmentPairVisits,
     PartPairStaticCalls,
     DistancePrimitiveTests,
@@ -50,6 +52,7 @@ impl BudgetCounters {
     /// Sum of all counters, used for coarse progress reporting.
     pub fn total(&self) -> u128 {
         u128::from(self.candidate_entries)
+            + u128::from(self.index_box_visits)
             + u128::from(self.segment_pair_visits)
             + u128::from(self.part_pair_static_calls)
             + u128::from(self.distance_primitive_tests)
@@ -67,6 +70,7 @@ impl BudgetCounters {
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Hash)]
 pub struct BudgetLimits {
     pub candidate_entries: u64,
+    pub index_box_visits: u64,
     pub segment_pair_visits: u64,
     pub part_pair_static_calls: u64,
     pub distance_primitive_tests: u64,
@@ -86,6 +90,7 @@ impl Default for BudgetLimits {
     fn default() -> Self {
         Self {
             candidate_entries: 100_000,
+            index_box_visits: 1_000_000,
             segment_pair_visits: 100_000,
             part_pair_static_calls: 200_000,
             distance_primitive_tests: 1_000_000,
@@ -107,6 +112,7 @@ impl BudgetLimits {
     pub const fn zero() -> Self {
         Self {
             candidate_entries: 0,
+            index_box_visits: 0,
             segment_pair_visits: 0,
             part_pair_static_calls: 0,
             distance_primitive_tests: 0,
@@ -185,6 +191,10 @@ impl WorkBudget {
             BudgetCounter::CandidateEntries => (
                 &mut self.counters.candidate_entries,
                 self.limits.candidate_entries,
+            ),
+            BudgetCounter::IndexBoxVisits => (
+                &mut self.counters.index_box_visits,
+                self.limits.index_box_visits,
             ),
             BudgetCounter::SegmentPairVisits => (
                 &mut self.counters.segment_pair_visits,

@@ -642,7 +642,7 @@ fn record_unknown(
     cells.push(cell.clone());
 }
 
-fn active_overlap(
+pub(crate) fn active_overlap(
     a: &Occupancy,
     b: &Occupancy,
     query: &TimeWindow,

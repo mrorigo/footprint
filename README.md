@@ -18,7 +18,7 @@ Callers must establish that nominal trajectories, loaded bodies, calibration, lo
 
 ## Status
 
-Stages 0–3 (exact numeric foundation, static geometry, motion bounds, and pair CCD) are implemented. Stage 3 passed the full local verification gate. Later work covers indexed scenes, departure/stationary windows, and hardening/publication.
+Stages 0–4 are implemented: exact numeric foundation, static geometry, motion bounds, pair CCD, and version-bound indexed scene queries. Stage 4 includes deterministic timed-box/AABB filtering and a recorded sparse-scene workload. Later work covers departure/stationary windows and hardening/publication.
 
 Implemented in Stage 0:
 
@@ -79,3 +79,10 @@ CLI commands accept a JSON file path or `-` for stdin. `verify` takes the origin
 ## License
 
 Licensed under either of MIT ([LICENSE-MIT](LICENSE-MIT)) or Apache-2.0 ([LICENSE-APACHE](LICENSE-APACHE)) at your option.
+
+Implemented in Stage 4:
+
+- Immutable scenes canonicalized by stable occupancy ID and indexes bound to exact scene/configuration snapshots.
+- Conservative per-part/segment timed AABBs including stationary tails, exact sorted temporal sweep, closed-time/AABB filtering, deterministic candidate deduplication, and recorded exclusions.
+- `classify_scene` returns conflict on a witnessed pair, clearance only after every broad-phase candidate is certified clear, and `Undetermined` on budget or numeric limits.
+- `index_box_visits` explicitly bounds broad-phase construction and query traversal. Randomized indexed-vs-pairwise checks and 10/100/1,000/10,000 sparse-scene measurements are recorded in [`docs/numerics.md`](docs/numerics.md).
