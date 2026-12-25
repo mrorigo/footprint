@@ -101,7 +101,7 @@ Golden fixture `tests/fixtures/stage0_scalar.json` pins canonical outputs and ex
 | `cargo doc --workspace --no-deps --offline` | pass |
 | `cargo check -p footprint --target wasm32-unknown-unknown --no-default-features [--features serde] --offline` | pass (compile only) |
 
-## D-009 (Stage 3, in progress) — deterministic pair-cell proofs
+## D-009 (Stage 3) — deterministic pair-cell proofs and exchange format
 
 **Decision:** Pair CCD uses the finite simultaneous active overlap, exact
 segment-boundary cuts, closed cells, and chronological left-first midpoint
@@ -112,17 +112,37 @@ conflict; unsampled tangency and exhausted limits stay unresolved. The
 certificate checker has separate verification control flow and recomputes
 proofs from the original immutable occupancies.
 
-**Current scope:** `SeparationCertificate` is a typed in-memory value and is
-not yet a JSON certificate DTO. Its current byte cap counts the full Rust
-`Debug` representation, including cloned input identities and config. This is
-not a wire-format byte contract. Stage 3 remains incomplete until CLI `pair`
-and `swept-boxes`, full C01–C07 and tamper coverage, certificate DTO/export,
-and the complete Stage 3 exit gate are implemented and verified.
+**Exchange format:** `PairRequestDto` and `SweptBoxesRequestDto` validate exact
+geometry, motion, uncertainty, IDs, numeric limits and work limits into domain
+types. `SeparationCertificateDto` serializes the full pair request after
+canonical ordering by occupancy ID, along with closed proof cells. The CLI
+`verify` command canonicalizes the separately supplied request and requires it
+to equal the embedded request before rechecking the proof. The typed library
+certificate cap counts the complete Rust `Debug`
+representation. CLI export also counts exact JSON bytes through a bounded
+writer, applies model and work byte caps, and atomically charges any excess
+over the in-memory representation size.
 
-**Evidence so far:** seven focused CCD tests pass, including closed active
-boundary contact, zero budget, isolated tangency remaining unknown, a
-certificate-size cap with no partial byte charge, and a 240-case seeded exact
-linear-circle oracle. This evidence is not the Stage 3 exit gate.
+**Evidence:** focused CCD tests cover C01–C07 behavior, including tunnelling,
+asynchronous crossing, closed active boundaries, infinite tails, isolated
+tangency, unresolved onset prefixes, certificate tampering, and failed
+recomputation. A 240-case fixed-seed exact linear-circle oracle has no false
+clear or false witness. CLI integration tests exercise clear/conflict statuses,
+swept boxes, successful certificate checking, and stale-request rejection.
+Full Stage 3 verification evidence:
+
+| Command | Result |
+|---|---|
+| `cargo fmt --all -- --check` | pass |
+| `cargo clippy --workspace --all-targets --all-features --offline -- -D warnings` | pass |
+| `cargo test --workspace --offline` | 46 tests pass, including 11 continuous-pair and 3 pair-CLI tests |
+| `cargo test --workspace --release --offline` | 46 tests pass |
+| `cargo +1.85.0 test --workspace --all-features --offline` | 46 tests pass (MSRV) |
+| `cargo check -p footprint --no-default-features --offline` | pass (`no_std + alloc`) |
+| `cargo check -p footprint --no-default-features --features serde --offline` | pass (`serde` without `std`) |
+| `cargo doc --workspace --no-deps --offline` | pass |
+| `cargo check -p footprint --target wasm32-unknown-unknown --no-default-features --offline` | pass (compile only) |
+| `cargo check -p footprint --target wasm32-unknown-unknown --no-default-features --features serde --offline` | pass (compile only) |
 
 ## Open review items from `docs/PLAN.md` §9
 
@@ -132,5 +152,5 @@ Not yet resolved (deferred to the stage that needs them; none affects Stage 0 cl
 2. Budget accounting for Stage 1–5 counters at exact boundaries (Stage 1–5).
 3. Universal conflict inequality asymmetry in §10.4 (Stage 5).
 4. Stationary tail threshold at `u64::MAX` in §10.6 (Stage 5).
-5. Certificate and full DTO v1 field shapes (Stage 0/3/5).
+5. Certificate and full DTO v1 field shapes (resolved for pair/swept-box requests by D-009; other later DTOs remain future work).
 6. `serde` without `std` support for DTO validation (Stage 0/6).

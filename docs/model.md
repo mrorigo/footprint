@@ -59,3 +59,44 @@ rotating thin body whose envelope contains its endpoint at `(2, 0)` and whose
 endpoint pose contacts a stationary circle (B01). Sampling in M02 is a bug
 detector only; the enclosure proof is the restricted-control and deformation
 bound described above.
+
+## Stage 3 pair query and certificate DTO
+
+`pair` accepts version 1 `PairRequestDto` JSON. It has `schema_version`,
+`algorithm_version`, frame and unit strings, explicit `limits`, a finite closed
+`window`, exactly two `occupancies`, and optional `include_certificate`.
+Each occupancy has a decimal-string `id`, a nonempty `parts` array,
+`uncertainty`, and `motion`. A part has either a rational pair `point` or a
+strict convex vertex array `polygon`, plus a rational `radius`. A motion is
+either `{ "segments": [...], "tail": bool }` or
+`{ "stationary": { "start", "end", "translation", "rotation" } }`.
+`end: null` denotes a stationary tail. Segment translation is
+`{"linear":[point,point]}` or `{"cubic":[p0,p1,p2,p3]}`; rotation is
+`{"constant":[cos,sin]}` or `{"chart":{"quadrant":q,"z":[z0,z1]}}`.
+All scalar values use the canonical rational string form from Stage 0. Unknown
+fields, duplicate IDs, malformed geometry, and numeric or model-limit breaches
+are rejected before querying. `tests/fixtures/stage3_pair_clear.json` is a
+complete executable example.
+
+`swept-boxes` uses the same metadata and limits with one `occupancy`, `window`,
+and `options: { "max_deviation": rational, "max_depth": integer }`.
+Its complete and coarse boxes are both conservative; an indeterminate response
+contains no usable envelope.
+
+When requested and available, a pair result contains a `SeparationCertificateDto`
+with schema and algorithm versions, the complete canonicalized source request, a
+no-simultaneous-active-time flag, and ordered `{start,end,proof}` cells. Proof
+tags are `swept_aabb_disjoint`, `squared_distance_displacement`,
+`stationary_exact`, and `static_exact`. The request is included to bind model,
+window, frame, units and limits. `footprint-cli verify <request.json>
+<certificate.json>` also requires the separately supplied original request to
+match the embedded request after sorting occupancies by ID, then recomputes
+every proof from validated models.
+Removing cells, changing proof tags, changing models, or exhausting verifier
+limits cannot produce a verified result.
+
+Pair exit codes are 0 for certified clear, 2 for a witnessed conflict, 3 for
+undetermined, 4 for invalid input or I/O, and 5 for rejected certificates or
+invariant failures. `swept-boxes` returns 0 for complete/coarse valid envelopes
+and 3 for indeterminate output. `verify` returns 0 only for a valid complete
+certificate and 5 for failed verification.

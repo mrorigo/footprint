@@ -10,9 +10,9 @@ use crate::distance::{ClosestPair, StaticOutcome, core_distance_sq, static_relat
 use crate::motion::Occupancy;
 use crate::scalar::{Rational, Time, TimeWindow};
 use alloc::boxed::Box;
-use alloc::format;
 use alloc::vec::Vec;
 use core::cmp::Ordering;
+use core::fmt::{self, Write as FmtWrite};
 
 /// A sampled static conflict proving simultaneous contact at the given time.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -747,7 +747,7 @@ fn make_certificate(
         config,
         no_simultaneous_active_time,
         &cells,
-    );
+    )?;
     let Ok(byte_charge) = u64::try_from(bytes) else {
         return None;
     };
@@ -776,15 +776,25 @@ fn certificate_size(
     config: &QueryConfig,
     no_simultaneous_active_time: bool,
     cells: &[SeparationCell],
-) -> usize {
+) -> Option<usize> {
     // Count the complete deterministic debug representation retained by this
     // in-memory certificate, including both model identities and query config.
-    // This is a conservative output cap for the current typed certificate;
-    // a future wire format must define and count its encoded bytes separately.
-    let representation = format!(
+    // The CLI separately counts its JSON wire representation before export.
+    let mut counter = RepresentationLength(0);
+    let result = write!(
+        counter,
         "{ALGORITHM_VERSION:?}{query:?}{occupancy_a:?}{occupancy_b:?}{config:?}{no_simultaneous_active_time:?}{cells:?}"
     );
-    representation.len()
+    result.ok().map(|()| counter.0)
+}
+
+struct RepresentationLength(usize);
+
+impl FmtWrite for RepresentationLength {
+    fn write_str(&mut self, value: &str) -> fmt::Result {
+        self.0 = self.0.checked_add(value.len()).ok_or(fmt::Error)?;
+        Ok(())
+    }
 }
 
 fn verify_cell(

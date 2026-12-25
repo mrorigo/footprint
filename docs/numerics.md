@@ -131,11 +131,15 @@ until a witness, proof, or explicit limit. A sampled `D2 <= (rho_a + rho_b)^2`
 is a valid simultaneous conflict witness. An unsampled tangency remains
 unresolved unless another exact proof decides it.
 
-When a typed in-memory `SeparationCertificate` is requested, its byte cap
-currently counts the byte length of its complete deterministic Rust `Debug`
+When a typed in-memory `SeparationCertificate` is requested, the library first
+counts the byte length of its complete deterministic Rust `Debug`
 representation, including both cloned occupancy identities, config, query,
 and proof cells. The complete size is calculated before an atomic
-`CertificateBytes` charge; a cap or budget failure returns the same
-`CertifiedClear` result with `certificate: None` and does not partially charge
-bytes. This accounting is explicitly for the current in-memory certificate,
-not a published JSON wire encoding.
+`CertificateBytes` charge. The CLI then counts the exact serialized JSON
+certificate size through a bounded counting writer before materializing the
+wire value. It applies both `max_certificate_bytes` and the remaining
+`certificate_bytes` budget to that wire size and atomically charges any amount
+by which it exceeds the in-memory representation size. Thus CLI counters
+report the larger of the typed representation and wire encoding; neither cap
+can truncate a certificate and both failures mark the certificate unavailable
+while preserving the independently established `CertifiedClear` result.

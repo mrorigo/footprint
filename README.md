@@ -18,7 +18,7 @@ Callers must establish that nominal trajectories, loaded bodies, calibration, lo
 
 ## Status
 
-Stages 0–2 (exact numeric foundation, static geometry, continuous motion, and swept bounds) are implemented. Stage 3 CCD is in progress; the Rust pair-query API and typed in-memory separation proofs are present, while the Stage 3 CLI and complete C01–C07 gate remain outstanding. Later stages cover indexed scenes, departure/stationary windows, and hardening/publication.
+Stages 0–3 (exact numeric foundation, static geometry, motion bounds, and pair CCD) are implemented. Stage 3 passed the full local verification gate. Later work covers indexed scenes, departure/stationary windows, and hardening/publication.
 
 Implemented in Stage 0:
 
@@ -39,11 +39,11 @@ Implemented in Stage 2:
 - Conservative timed AABBs from restricted translation controls and midpoint deformation bounds; deterministic left-first refinement reports complete, coarse, or indeterminate status explicitly.
 - M01/M02/B01 motion and envelope checks, including a budget-exhausted coarse enclosure and stationary-tail coverage.
 
-Stage 3 work in progress:
+Implemented in Stage 3:
 
 - `classify_pair` partitions the finite simultaneous active domain at exact segment boundaries and visits cells in canonical chronological, left-first order. It returns strict separation proofs, exact simultaneous conflict witnesses, or explicit unresolved cells.
-- `verify_certificate` recomputes typed in-memory certificate cells from the original occupancies/config. The current certificate is not yet a published JSON wire type; CLI `pair` and `swept-boxes` are not implemented.
-- C01/C02/C04/C05-focused checks, boundary activity, atomic certificate-byte accounting, and a 240-case exact linear-circle differential oracle are present. C06 and full C07 tamper coverage remain open.
+- `pair` accepts validated canonical JSON models, returns strict-clear/conflict/undetermined results, and can export a bound certificate. `swept-boxes` exposes complete, coarse, and indeterminate envelopes. `verify` accepts the separately supplied original request and certificate, then recomputes all proof cells.
+- Executable C01–C07 focused coverage includes asynchronous crossing, active boundaries, infinite tails, isolated tangency, unresolved onset prefixes, certificate tampering, and a 240-case exact linear-circle differential oracle.
 
 ## Building and testing
 
@@ -65,7 +65,7 @@ Example:
 cargo run -p footprint-cli -- validate tests/fixtures/stage0_validate.json
 ```
 
-`footprint-cli validate` accepts a JSON file path or `-` for stdin and prints versioned structured output. Exit codes: `0` successful validation/certified query, `2` witnessed conflict (pair), `3` indeterminate/partial query, `4` malformed input/I/O, `5` invariant or invalid certificate.
+CLI commands accept a JSON file path or `-` for stdin. `verify` takes the original pair request and certificate paths. Exit codes: `0` valid input, certified clear, valid envelope, or verified certificate; `2` witnessed pair conflict; `3` indeterminate query; `4` malformed input/I/O; `5` invariant failure or rejected certificate.
 
 ## Documentation
 

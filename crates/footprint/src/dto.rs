@@ -7,11 +7,16 @@
 //! [`ValidateRequestDto::validate`] builds a [`QueryConfig`] and [`WorkBudget`]
 //! and converts every scalar through checked constructors.
 
+use crate::bounds::EnvelopeOptions;
+use crate::ccd::{SeparationCell, SeparationCertificate, SeparationProof};
 use crate::diagnostics::{
     ALGORITHM_VERSION, BudgetCounters, BudgetLimits, ModelError, ModelLimits, QueryConfig,
     QueryStats, WorkBudget,
 };
+use crate::motion::{Motion, Occupancy, Rotation, Segment, Translation};
+use crate::pose::{Pose, Uncertainty, UnitRotation};
 use crate::scalar::{NumericLimits, Rational, Tick, Time, TimeEnd, TimeWindow};
+use crate::shape::{ConvexCore, ConvexPolygon, Footprint, Part, Point2};
 use alloc::format;
 use alloc::string::{String, ToString};
 use alloc::vec::Vec;
@@ -35,6 +40,15 @@ const DTO_TOKEN_DIGIT_CAP: usize = 512;
 pub struct RationalDto(String);
 
 impl RationalDto {
+    /// Encode a validated rational in canonical reduced form.
+    ///
+    /// # Returns
+    /// A DTO containing the reduced numerator and positive denominator.
+    #[must_use]
+    pub fn from_rational(value: &Rational) -> Self {
+        Self(value.to_canonical_string())
+    }
+
     pub fn as_str(&self) -> &str {
         &self.0
     }
@@ -212,7 +226,7 @@ fn is_decimal_token(text: &str, allow_negative: bool) -> bool {
 }
 
 /// Closed finite time window DTO.
-#[derive(Clone, Debug, Deserialize, Serialize)]
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct TimeWindowDto {
     pub start: RationalDto,
@@ -232,7 +246,7 @@ impl TimeWindowDto {
 }
 
 /// Explicit numeric limits DTO.
-#[derive(Clone, Copy, Debug, Deserialize, Serialize)]
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct NumericLimitsDto {
     pub input_bits: u64,
@@ -249,7 +263,7 @@ impl NumericLimitsDto {
 }
 
 /// Explicit deterministic work budget limits DTO.
-#[derive(Clone, Copy, Debug, Deserialize, Serialize)]
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct BudgetLimitsDto {
     pub candidate_entries: u64,
@@ -288,7 +302,7 @@ impl BudgetLimitsDto {
 }
 
 /// Structural model limits DTO.
-#[derive(Clone, Copy, Debug, Deserialize, Serialize)]
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct ModelLimitsDto {
     pub max_parts: usize,
@@ -318,7 +332,7 @@ impl ModelLimitsDto {
 }
 
 /// Complete explicit limits DTO.
-#[derive(Clone, Copy, Debug, Deserialize, Serialize)]
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct LimitsDto {
     pub numeric: NumericLimitsDto,
@@ -339,6 +353,260 @@ pub struct ValidateRequestDto {
     pub limits: LimitsDto,
     pub window: TimeWindowDto,
     pub rational_samples: Vec<RationalDto>,
+}
+
+/// A point encoded as the exact rational pair `[x, y]`.
+pub type PointDto = [RationalDto; 2];
+
+/// One validated convex part in a pair-query request.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct PartDto {
+    /// Point core for a circle; mutually exclusive with `polygon`.
+    #[serde(default)]
+    pub point: Option<PointDto>,
+    /// Strictly convex polygon core; mutually exclusive with `point`.
+    #[serde(default)]
+    pub polygon: Option<Vec<PointDto>>,
+    /// Nonnegative exact dilation radius.
+    pub radius: RationalDto,
+}
+
+/// Per-occupancy conservative pose and clearance margins.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct UncertaintyDto {
+    /// Euclidean positional error radius.
+    pub position: RationalDto,
+    /// Absolute angular error bound in radians.
+    pub angle: RationalDto,
+    /// Clearance contribution, applied once.
+    pub clearance: RationalDto,
+}
+
+/// Linear or cubic Bézier translation controls for one segment.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct TranslationDto {
+    /// Two endpoint controls for linear translation.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub linear: Option<[PointDto; 2]>,
+    /// Four control points for cubic Bézier translation.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cubic: Option<[PointDto; 4]>,
+}
+
+/// Constant exact rotation or rational quarter-turn chart.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct RotationDto {
+    /// Exact unit rotation `[cosine, sine]`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub constant: Option<[RationalDto; 2]>,
+    /// Quarter-turn chart with a linear rational `z` range.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub chart: Option<RotationChartDto>,
+}
+
+/// Quarter-turn chart parameters.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct RotationChartDto {
+    /// Quarter-turn quadrant in `0..=3`.
+    pub quadrant: u8,
+    /// Initial and final chart parameters, each in `[-1, 1]`.
+    pub z: [RationalDto; 2],
+}
+
+/// One closed, positive-duration motion segment.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct SegmentDto {
+    /// Exact finite start time.
+    pub start: RationalDto,
+    /// Exact finite end time, greater than start.
+    pub end: RationalDto,
+    /// Translation interpolation law.
+    pub translation: TranslationDto,
+    /// Rotation interpolation law.
+    pub rotation: RotationDto,
+}
+
+/// Explicit stationary motion representation.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct StationaryMotionDto {
+    /// Exact start time.
+    pub start: RationalDto,
+    /// Finite end time or `null` for a stationary tail.
+    pub end: TimeEndDto,
+    /// Fixed translation.
+    pub translation: PointDto,
+    /// Fixed exact unit rotation `[cosine, sine]`.
+    pub rotation: [RationalDto; 2],
+}
+
+/// Piecewise or explicitly stationary occupancy motion.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct MotionDto {
+    /// Finite sequence of interpolation segments, mutually exclusive with `stationary`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub segments: Option<Vec<SegmentDto>>,
+    /// Whether a segmented motion has a stationary tail.
+    #[serde(default)]
+    pub tail: bool,
+    /// One stationary pose on a finite or infinite active domain.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stationary: Option<StationaryMotionDto>,
+}
+
+/// Complete immutable occupancy in a pair request.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct OccupancyDto {
+    /// Stable unsigned occupancy ID encoded as a decimal string.
+    pub id: UnsignedIdDto,
+    /// Nonempty union of convex parts.
+    pub parts: Vec<PartDto>,
+    /// Conservative error and clearance margins.
+    pub uncertainty: UncertaintyDto,
+    /// Exact piecewise motion law.
+    pub motion: MotionDto,
+}
+
+/// Version 1 pair query with explicit model, limits and finite query window.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct PairRequestDto {
+    /// Exchange schema version.
+    pub schema_version: u32,
+    /// Exact algorithm decision version.
+    pub algorithm_version: u32,
+    /// Shared Euclidean coordinate frame.
+    pub frame: String,
+    /// Shared length unit.
+    pub length_unit: String,
+    /// Shared time unit.
+    pub time_unit: String,
+    /// Numeric, work and structural limits.
+    pub limits: LimitsDto,
+    /// Closed finite time query window.
+    pub window: TimeWindowDto,
+    /// Exactly two occupancies, in caller order.
+    pub occupancies: [OccupancyDto; 2],
+    /// Whether to include a full separation certificate when clear.
+    #[serde(default)]
+    pub include_certificate: bool,
+}
+
+/// Proof kind in a version 1 separation certificate.
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SeparationProofDto {
+    /// Recomputed conservative swept boxes are disjoint.
+    SweptAabbDisjoint,
+    /// Strict midpoint squared-distance displacement inequality.
+    SquaredDistanceDisplacement,
+    /// Both motions are stationary and exact static geometry is separated.
+    StationaryExact,
+    /// A singleton closed time is statically separated.
+    StaticExact,
+}
+
+/// One closed time cell and its separation proof kind.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct SeparationCellDto {
+    /// Exact closed cell start.
+    pub start: RationalDto,
+    /// Exact closed cell end.
+    pub end: RationalDto,
+    /// Proof procedure to recompute.
+    pub proof: SeparationProofDto,
+}
+
+/// Machine-readable certificate bound to the complete validated pair request.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct SeparationCertificateDto {
+    /// Exchange schema version.
+    pub schema_version: u32,
+    /// Exact algorithm decision version.
+    pub algorithm_version: u32,
+    /// Complete canonical source request, binding model, query, config, and limits.
+    pub request: PairRequestDto,
+    /// Whether active domains have no simultaneous time in the query window.
+    pub no_simultaneous_active_time: bool,
+    /// Complete ordered closed-cell proof partition when active time exists.
+    pub cells: Vec<SeparationCellDto>,
+}
+
+/// Version 1 exact swept-box query for one occupancy.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct SweptBoxesRequestDto {
+    /// Exchange schema version.
+    pub schema_version: u32,
+    /// Exact algorithm decision version.
+    pub algorithm_version: u32,
+    /// Shared Euclidean coordinate frame.
+    pub frame: String,
+    /// Length unit.
+    pub length_unit: String,
+    /// Time unit.
+    pub time_unit: String,
+    /// Numeric, work and structural limits.
+    pub limits: LimitsDto,
+    /// Closed finite time query window.
+    pub window: TimeWindowDto,
+    /// One occupancy to enclose.
+    pub occupancy: OccupancyDto,
+    /// Requested maximum deformation and refinement depth.
+    pub options: EnvelopeOptionsDto,
+}
+
+/// Exact conservative envelope refinement request.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct EnvelopeOptionsDto {
+    /// Maximum allowed deformation for a fully refined cell.
+    pub max_deviation: RationalDto,
+    /// Maximum exact midpoint subdivision depth.
+    pub max_depth: u32,
+}
+
+/// Validated swept-box request.
+pub struct ValidatedSweptBoxesRequest {
+    /// Shared frame, units and exact numeric/model limits.
+    pub config: QueryConfig,
+    /// Closed finite query window.
+    pub window: TimeWindow,
+    /// Stable occupancy ID.
+    pub id: u64,
+    /// Validated occupancy model.
+    pub occupancy: Occupancy,
+    /// Validated envelope refinement options.
+    pub options: EnvelopeOptions,
+    /// Work budget after model validation charges.
+    pub budget: WorkBudget,
+}
+
+/// Validated pair request with immutable domain values and fresh work budget.
+#[derive(Debug)]
+pub struct ValidatedPairRequest {
+    /// Shared frame, units and exact numeric/model limits.
+    pub config: QueryConfig,
+    /// Finite closed query window.
+    pub window: TimeWindow,
+    /// Canonically ordered validated occupancy IDs.
+    pub ids: [u64; 2],
+    /// Canonically ordered validated occupancy models.
+    pub occupancies: [Occupancy; 2],
+    /// Whether the caller requested a separation certificate.
+    pub include_certificate: bool,
+    /// Work budget after model validation charges.
+    pub budget: WorkBudget,
 }
 
 /// Snapshot of work counters in versioned structured output.
@@ -378,7 +646,7 @@ impl From<&BudgetCounters> for CountersDto {
     }
 }
 
-/// Versioned structured output for a validated Stage 0 request.
+/// Versioned structured output for a validated rational-sample request.
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct ValidateOutcomeDto {
@@ -450,6 +718,366 @@ impl ValidateRequestDto {
         };
         Ok((config, budget, outcome))
     }
+}
+
+impl PairRequestDto {
+    /// Return the request with its two occupancy entries sorted by numeric ID.
+    #[must_use]
+    pub fn canonicalized(&self) -> Self {
+        let mut canonical = self.clone();
+        if canonical.occupancies[0].id.value() > canonical.occupancies[1].id.value() {
+            canonical.occupancies.swap(0, 1);
+        }
+        canonical
+    }
+
+    /// Validate the complete pair model and build its exact domain objects.
+    ///
+    /// Occupancies are sorted by ID before returning so argument order cannot
+    /// affect output or counters.
+    ///
+    /// # Errors
+    /// Returns [`ModelError`] for unsupported versions, duplicate IDs, invalid
+    /// geometry or motion, or a numeric, model, or validation-budget limit.
+    pub fn validate(&self) -> Result<ValidatedPairRequest, ModelError> {
+        if self.schema_version != SCHEMA_VERSION || self.algorithm_version != ALGORITHM_VERSION {
+            return Err(ModelError::UnsupportedModel);
+        }
+        let mut config = QueryConfig::new(
+            self.frame.clone(),
+            self.length_unit.clone(),
+            self.time_unit.clone(),
+        )?;
+        config.numeric = self.limits.numeric.parse()?;
+        config.model = self.limits.model.parse()?;
+        let mut budget = WorkBudget::new(self.limits.budget.parse());
+        let window = self.window.parse(&config.numeric, &mut budget)?;
+        let canonical = self.canonicalized();
+        let input_ids = [
+            canonical.occupancies[0].id.value(),
+            canonical.occupancies[1].id.value(),
+        ];
+        if input_ids[0] == input_ids[1] {
+            return Err(ModelError::DuplicateId);
+        }
+        let mut parsed = Vec::with_capacity(2);
+        for (index, occupancy) in canonical.occupancies.iter().enumerate() {
+            parsed.push((
+                input_ids[index],
+                parse_occupancy(occupancy, &config, &mut budget)?,
+            ));
+        }
+        if parsed[0].0 > parsed[1].0 {
+            parsed.swap(0, 1);
+        }
+        let [(id_a, occupancy_a), (id_b, occupancy_b)] = parsed
+            .try_into()
+            .map_err(|_| ModelError::UnsupportedModel)?;
+        Ok(ValidatedPairRequest {
+            config,
+            window,
+            ids: [id_a, id_b],
+            occupancies: [occupancy_a, occupancy_b],
+            include_certificate: self.include_certificate,
+            budget,
+        })
+    }
+}
+
+impl SeparationCertificateDto {
+    /// Encode a typed in-memory certificate with its canonical source request.
+    ///
+    /// # Arguments
+    /// * `request` — original request; occupancy entries are canonicalized by ID.
+    /// * `certificate` — complete typed proof returned by the pair query.
+    ///
+    /// # Returns
+    /// A serializable certificate DTO with exact cell endpoints and proof tags.
+    pub fn from_certificate(request: &PairRequestDto, certificate: &SeparationCertificate) -> Self {
+        Self {
+            schema_version: SCHEMA_VERSION,
+            algorithm_version: certificate.algorithm_version,
+            request: request.canonicalized(),
+            no_simultaneous_active_time: certificate.no_simultaneous_active_time,
+            cells: certificate
+                .cells
+                .iter()
+                .map(|cell| SeparationCellDto {
+                    start: RationalDto::from_rational(cell.time.start().as_rational()),
+                    end: RationalDto::from_rational(cell.time.end().as_rational()),
+                    proof: match cell.proof {
+                        SeparationProof::SweptAabbDisjoint => SeparationProofDto::SweptAabbDisjoint,
+                        SeparationProof::SquaredDistanceDisplacement => {
+                            SeparationProofDto::SquaredDistanceDisplacement
+                        }
+                        SeparationProof::StationaryExact => SeparationProofDto::StationaryExact,
+                        SeparationProof::StaticExact => SeparationProofDto::StaticExact,
+                    },
+                })
+                .collect(),
+        }
+    }
+
+    /// Validate the bound request and rebuild a typed certificate for checking.
+    ///
+    /// # Errors
+    /// Returns [`ModelError`] when versions, source models, cell endpoints, or
+    /// validation limits are invalid.
+    pub fn validate(&self) -> Result<(SeparationCertificate, ValidatedPairRequest), ModelError> {
+        if self.schema_version != SCHEMA_VERSION || self.algorithm_version != ALGORITHM_VERSION {
+            return Err(ModelError::UnsupportedModel);
+        }
+        let mut validated = self.request.canonicalized().validate()?;
+        let mut cells = Vec::with_capacity(self.cells.len());
+        for cell in &self.cells {
+            let start_value = cell
+                .start
+                .parse(&validated.config.numeric, &mut validated.budget)?;
+            let start = Time::new(
+                start_value,
+                &validated.config.numeric,
+                &mut validated.budget,
+            )?;
+            let end_value = cell
+                .end
+                .parse(&validated.config.numeric, &mut validated.budget)?;
+            let end = Time::new(end_value, &validated.config.numeric, &mut validated.budget)?;
+            let time =
+                TimeWindow::new(start, end, &validated.config.numeric, &mut validated.budget)?;
+            let proof = match cell.proof {
+                SeparationProofDto::SweptAabbDisjoint => SeparationProof::SweptAabbDisjoint,
+                SeparationProofDto::SquaredDistanceDisplacement => {
+                    SeparationProof::SquaredDistanceDisplacement
+                }
+                SeparationProofDto::StationaryExact => SeparationProof::StationaryExact,
+                SeparationProofDto::StaticExact => SeparationProof::StaticExact,
+            };
+            cells.push(SeparationCell { time, proof });
+        }
+        let certificate = SeparationCertificate {
+            algorithm_version: self.algorithm_version,
+            query: validated.window.clone(),
+            occupancy_a: validated.occupancies[0].clone(),
+            occupancy_b: validated.occupancies[1].clone(),
+            config: validated.config.clone(),
+            no_simultaneous_active_time: self.no_simultaneous_active_time,
+            cells,
+        };
+        Ok((certificate, validated))
+    }
+}
+
+impl SweptBoxesRequestDto {
+    /// Validate one occupancy and its finite swept-envelope query.
+    ///
+    /// # Errors
+    /// Returns [`ModelError`] for unsupported versions, invalid model data, or
+    /// numeric, model, or validation-budget limits.
+    pub fn validate(&self) -> Result<ValidatedSweptBoxesRequest, ModelError> {
+        if self.schema_version != SCHEMA_VERSION || self.algorithm_version != ALGORITHM_VERSION {
+            return Err(ModelError::UnsupportedModel);
+        }
+        let mut config = QueryConfig::new(
+            self.frame.clone(),
+            self.length_unit.clone(),
+            self.time_unit.clone(),
+        )?;
+        config.numeric = self.limits.numeric.parse()?;
+        config.model = self.limits.model.parse()?;
+        let mut budget = WorkBudget::new(self.limits.budget.parse());
+        let window = self.window.parse(&config.numeric, &mut budget)?;
+        let max_deviation = self
+            .options
+            .max_deviation
+            .parse(&config.numeric, &mut budget)?;
+        let options = EnvelopeOptions::new(max_deviation, self.options.max_depth)
+            .map_err(|_| ModelError::InputLimit)?;
+        let id = self.occupancy.id.value();
+        let occupancy = parse_occupancy(&self.occupancy, &config, &mut budget)?;
+        Ok(ValidatedSweptBoxesRequest {
+            config,
+            window,
+            id,
+            occupancy,
+            options,
+            budget,
+        })
+    }
+}
+
+fn parse_occupancy(
+    dto: &OccupancyDto,
+    config: &QueryConfig,
+    budget: &mut WorkBudget,
+) -> Result<Occupancy, ModelError> {
+    if dto.parts.is_empty() || dto.parts.len() > config.model.max_parts {
+        return Err(ModelError::InputLimit);
+    }
+    let mut parts = Vec::with_capacity(dto.parts.len());
+    for part in &dto.parts {
+        let core = match (&part.point, &part.polygon) {
+            (Some(point), None) => ConvexCore::Point(parse_point(point, &config.numeric, budget)?),
+            (None, Some(vertices)) => {
+                if vertices.len() > config.model.max_vertices_per_polygon {
+                    return Err(ModelError::InputLimit);
+                }
+                let mut parsed = Vec::with_capacity(vertices.len());
+                for vertex in vertices {
+                    parsed.push(parse_point(vertex, &config.numeric, budget)?);
+                }
+                ConvexCore::Polygon(ConvexPolygon::new(
+                    parsed,
+                    &config.model,
+                    &config.numeric,
+                    budget,
+                )?)
+            }
+            _ => return Err(ModelError::InvalidPolygon),
+        };
+        let radius = part.radius.parse(&config.numeric, budget)?;
+        parts.push(Part::new(core, radius, &config.numeric, budget)?);
+    }
+    let footprint = Footprint::from_parts(parts, &config.model, &config.numeric, budget)?;
+    let uncertainty = Uncertainty::new(
+        dto.uncertainty.position.parse(&config.numeric, budget)?,
+        dto.uncertainty.angle.parse(&config.numeric, budget)?,
+        dto.uncertainty.clearance.parse(&config.numeric, budget)?,
+        &config.numeric,
+        budget,
+    )?;
+    let motion = parse_motion(&dto.motion, config, budget)?;
+    Ok(Occupancy::new(footprint, uncertainty, motion))
+}
+
+fn parse_motion(
+    dto: &MotionDto,
+    config: &QueryConfig,
+    budget: &mut WorkBudget,
+) -> Result<Motion, ModelError> {
+    match (&dto.segments, &dto.stationary) {
+        (Some(segment_dtos), None) => {
+            let mut segments = Vec::with_capacity(segment_dtos.len());
+            for segment in segment_dtos {
+                let start = Time::new(
+                    segment.start.parse(&config.numeric, budget)?,
+                    &config.numeric,
+                    budget,
+                )?;
+                let end = Time::new(
+                    segment.end.parse(&config.numeric, budget)?,
+                    &config.numeric,
+                    budget,
+                )?;
+                let translation = match (&segment.translation.linear, &segment.translation.cubic) {
+                    (Some(linear), None) => Translation::Linear(alloc::boxed::Box::new([
+                        parse_point(&linear[0], &config.numeric, budget)?,
+                        parse_point(&linear[1], &config.numeric, budget)?,
+                    ])),
+                    (None, Some(cubic)) => Translation::Cubic(alloc::boxed::Box::new([
+                        parse_point(&cubic[0], &config.numeric, budget)?,
+                        parse_point(&cubic[1], &config.numeric, budget)?,
+                        parse_point(&cubic[2], &config.numeric, budget)?,
+                        parse_point(&cubic[3], &config.numeric, budget)?,
+                    ])),
+                    _ => return Err(ModelError::UnsupportedModel),
+                };
+                let rotation = parse_rotation(&segment.rotation, config, budget)?;
+                segments.push(Segment::new(
+                    start,
+                    end,
+                    translation,
+                    rotation,
+                    &config.numeric,
+                    budget,
+                )?);
+            }
+            Motion::new(segments, dto.tail, &config.model, &config.numeric, budget)
+        }
+        (None, Some(stationary)) if !dto.tail => {
+            let start = Time::new(
+                stationary.start.parse(&config.numeric, budget)?,
+                &config.numeric,
+                budget,
+            )?;
+            let translation = parse_point(&stationary.translation, &config.numeric, budget)?;
+            let rotation = UnitRotation::new(
+                stationary.rotation[0].parse(&config.numeric, budget)?,
+                stationary.rotation[1].parse(&config.numeric, budget)?,
+                &config.numeric,
+                budget,
+            )?;
+            let pose = Pose::new(translation, rotation);
+            match stationary.end.parse(&config.numeric, budget)? {
+                TimeEnd::Finite(end) => {
+                    Motion::stationary(&pose, start, end, &config.model, &config.numeric, budget)
+                }
+                TimeEnd::Forever => {
+                    let max = Rational::from_u64(
+                        config.numeric.max_absolute_tick,
+                        &config.numeric,
+                        budget,
+                    )?;
+                    let remaining = max.sub(start.as_rational(), &config.numeric, budget)?;
+                    let one = Rational::one();
+                    let duration = remaining
+                        .min_checked(&one, &config.numeric, budget)?
+                        .clone();
+                    if duration.is_zero() {
+                        return Err(ModelError::InputLimit);
+                    }
+                    let finite_end = Time::new(
+                        start
+                            .as_rational()
+                            .add(&duration, &config.numeric, budget)?,
+                        &config.numeric,
+                        budget,
+                    )?;
+                    Motion::stationary_with_tail(
+                        &pose,
+                        start,
+                        finite_end,
+                        true,
+                        &config.model,
+                        &config.numeric,
+                        budget,
+                    )
+                }
+            }
+        }
+        _ => Err(ModelError::UnsupportedModel),
+    }
+}
+
+fn parse_rotation(
+    dto: &RotationDto,
+    config: &QueryConfig,
+    budget: &mut WorkBudget,
+) -> Result<Rotation, ModelError> {
+    match (&dto.constant, &dto.chart) {
+        (Some(constant), None) => Ok(Rotation::Constant(UnitRotation::new(
+            constant[0].parse(&config.numeric, budget)?,
+            constant[1].parse(&config.numeric, budget)?,
+            &config.numeric,
+            budget,
+        )?)),
+        (None, Some(chart)) => Ok(Rotation::Chart {
+            quadrant: chart.quadrant,
+            z0: chart.z[0].parse(&config.numeric, budget)?,
+            z1: chart.z[1].parse(&config.numeric, budget)?,
+        }),
+        _ => Err(ModelError::UnsupportedModel),
+    }
+}
+
+fn parse_point(
+    dto: &PointDto,
+    limits: &NumericLimits,
+    budget: &mut WorkBudget,
+) -> Result<Point2, ModelError> {
+    Ok(Point2::new(
+        dto[0].parse(limits, budget)?,
+        dto[1].parse(limits, budget)?,
+    ))
 }
 
 /// Versioned structured error output for malformed or limited input.
@@ -549,6 +1177,120 @@ mod tests {
         let finite: TimeEndDto = serde_json::from_str("\"5/1\"").unwrap();
         assert_eq!(finite, TimeEndDto::Finite(RationalDto("5/1".to_string())));
         assert_eq!(serde_json::to_string(&finite).unwrap(), "\"5/1\"");
+    }
+
+    #[test]
+    fn pair_request_validates_stationary_models_and_canonicalizes_ids() {
+        let limits = json!({
+            "numeric": {"input_bits": 64, "canonical_bits": 512, "scratch_bits": 1024,
+                        "max_absolute_tick": 18_446_744_073_709_551_615_u64},
+            "budget": {"candidate_entries": 100, "segment_pair_visits": 100,
+                       "part_pair_static_calls": 1000, "distance_primitive_tests": 1000,
+                       "scalar_ops": 10000, "scalar_comparisons": 10000,
+                       "scalar_normalizations": 10000, "temporal_cell_evaluations": 1000,
+                       "departure_slab_evaluations": 100, "envelope_cells": 1000,
+                       "certificate_bytes": 100_000, "max_refinement_depth": 16,
+                       "max_result_spans": 100},
+            "model": {"max_parts": 8, "max_vertices_per_polygon": 16,
+                      "max_segments": 64, "max_scene_entries": 100,
+                      "max_certificate_bytes": 100_000}
+        });
+        let occupancy = |id: &str, x: &str| {
+            json!({
+                "id": id,
+                "parts": [{"point": [x, "0/1"], "radius": "1/1"}],
+                "uncertainty": {"position": "0/1", "angle": "0/1", "clearance": "0/1"},
+                "motion": {"stationary": {
+                    "start": "0/1", "end": "1/1", "translation": ["0/1", "0/1"],
+                    "rotation": ["1/1", "0/1"]
+                }}
+            })
+        };
+        let value = json!({
+            "schema_version": 1,
+            "algorithm_version": 1,
+            "frame": "map", "length_unit": "m", "time_unit": "s",
+            "limits": limits,
+            "window": {"start": "0/1", "end": "1/1"},
+            "occupancies": [occupancy("9", "2/1"), occupancy("3", "0/1")],
+            "include_certificate": true
+        });
+        let request: PairRequestDto = serde_json::from_value(value).unwrap();
+        let validated = request.validate().unwrap();
+        assert_eq!(validated.ids, [3, 9]);
+        assert_eq!(validated.occupancies[0].footprint().parts().len(), 1);
+        assert!(request.validate().unwrap().include_certificate);
+    }
+
+    #[test]
+    fn pair_request_rejects_duplicate_ids_and_ambiguous_parts() {
+        let mut value = json!({
+            "schema_version": 1,
+            "algorithm_version": 1,
+            "frame": "map", "length_unit": "m", "time_unit": "s",
+            "limits": {
+                "numeric": {"input_bits": 64, "canonical_bits": 512, "scratch_bits": 1024,
+                            "max_absolute_tick": 18_446_744_073_709_551_615_u64},
+                "budget": {"candidate_entries": 100, "segment_pair_visits": 100,
+                           "part_pair_static_calls": 1000, "distance_primitive_tests": 1000,
+                           "scalar_ops": 10000, "scalar_comparisons": 10000,
+                           "scalar_normalizations": 10000, "temporal_cell_evaluations": 1000,
+                           "departure_slab_evaluations": 100, "envelope_cells": 1000,
+                           "certificate_bytes": 100_000, "max_refinement_depth": 16,
+                           "max_result_spans": 100},
+                "model": {"max_parts": 8, "max_vertices_per_polygon": 16,
+                          "max_segments": 64, "max_scene_entries": 100,
+                          "max_certificate_bytes": 100_000}
+            },
+            "window": {"start": "0/1", "end": "1/1"},
+            "occupancies": [
+                {"id": "1", "parts": [{"point": ["0/1", "0/1"], "polygon": [["0/1", "0/1"], ["1/1", "0/1"], ["0/1", "1/1"]], "radius": "1/1"}],
+                 "uncertainty": {"position": "0/1", "angle": "0/1", "clearance": "0/1"},
+                 "motion": {"stationary": {"start": "0/1", "end": "1/1", "translation": ["0/1", "0/1"], "rotation": ["1/1", "0/1"]}}},
+                {"id": "1", "parts": [{"point": ["0/1", "0/1"], "radius": "1/1"}],
+                 "uncertainty": {"position": "0/1", "angle": "0/1", "clearance": "0/1"},
+                 "motion": {"stationary": {"start": "0/1", "end": "1/1", "translation": ["0/1", "0/1"], "rotation": ["1/1", "0/1"]}}}
+            ]
+        });
+        let dto: PairRequestDto = serde_json::from_value(value.clone()).unwrap();
+        assert_eq!(dto.validate().unwrap_err(), ModelError::DuplicateId);
+        value["occupancies"][1]["id"] = json!("2");
+        let dto: PairRequestDto = serde_json::from_value(value).unwrap();
+        assert_eq!(dto.validate().unwrap_err(), ModelError::InvalidPolygon);
+    }
+
+    #[test]
+    fn motion_dtos_reject_unknown_and_ambiguous_interpolation_fields() {
+        assert!(
+            serde_json::from_value::<MotionDto>(json!({
+                "segments": [], "tail": false, "unexpected": true
+            }))
+            .is_err()
+        );
+        assert!(
+            serde_json::from_value::<TranslationDto>(json!({
+                "linear": [["0/1", "0/1"], ["1/1", "0/1"]],
+                "unexpected": true
+            }))
+            .is_err()
+        );
+        let both: MotionDto = serde_json::from_value(json!({
+            "segments": [],
+            "stationary": {
+                "start": "0/1", "end": "1/1", "translation": ["0/1", "0/1"],
+                "rotation": ["1/1", "0/1"]
+            }
+        }))
+        .unwrap();
+        let mut budget = WorkBudget::new(BudgetLimits::default());
+        let model = ModelLimits::default();
+        let config = QueryConfig::new("map".to_owned(), "m".to_owned(), "s".to_owned())
+            .unwrap()
+            .with_model(model);
+        assert_eq!(
+            parse_motion(&both, &config, &mut budget).unwrap_err(),
+            ModelError::UnsupportedModel
+        );
     }
 
     #[test]

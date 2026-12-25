@@ -287,7 +287,7 @@ fn normative_static_vectors_s01_to_s06() {
 }
 
 #[test]
-fn stage1_limits_yield_undetermined_never_clearance() {
+fn static_limits_yield_undetermined_never_clearance() {
     let numeric = NumericLimits::new(24, 40, 80).unwrap();
     let model = ModelLimits::default();
     let mut setup_budget = WorkBudget::new(BudgetLimits::default());

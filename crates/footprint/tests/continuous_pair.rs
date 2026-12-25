@@ -1,8 +1,8 @@
 use footprint::{
     BudgetLimits, Footprint, ModelLimits, Motion, NumericLimits, Occupancy, PairOutcome, Point2,
-    Pose, QueryConfig, Rational, Rotation, Segment, SeparationProof, StaticOutcome, Time,
-    TimeWindow, Translation, Uncertainty, UnitRotation, WorkBudget, classify_pair, static_relation,
-    verify_certificate,
+    Pose, QueryConfig, Rational, Rotation, Segment, SeparationCell, SeparationCertificate,
+    SeparationProof, StaticOutcome, Time, TimeWindow, Translation, Uncertainty, UnitRotation,
+    WorkBudget, classify_pair, static_relation, verify_certificate,
 };
 use num_bigint::BigInt;
 use num_rational::BigRational;
@@ -94,7 +94,7 @@ fn config() -> QueryConfig {
 }
 
 #[test]
-fn c01_stationary_touch_is_conflict_and_clear_pair_certificate_verifies() {
+fn stationary_touch_is_conflict_and_clear_pair_certificate_verifies() {
     let mut setup = WorkBudget::new(BudgetLimits::default());
     let moving = fixed_circle("0/1", "0/1", "1/1", &mut setup);
     let touching = fixed_circle("2/1", "0/1", "1/1", &mut setup);
@@ -130,15 +130,88 @@ fn c01_stationary_touch_is_conflict_and_clear_pair_certificate_verifies() {
     assert!(
         verify_certificate(&certificate, &moving, &far, &config(), &mut verify_budget).unwrap()
     );
+}
+
+#[test]
+fn c07_certificate_checker_rejects_tampering_and_exhaustion() {
+    let mut setup = WorkBudget::new(BudgetLimits::default());
+    let moving = fixed_circle("0/1", "0/1", "1/1", &mut setup);
+    let touching = fixed_circle("2/1", "0/1", "1/1", &mut setup);
+    let far = fixed_circle("5/1", "0/1", "1/1", &mut setup);
+    let query = window(&mut setup);
+    let mut clear_budget = WorkBudget::new(BudgetLimits::default());
+    let clear = classify_pair(&moving, &far, &query, &config(), true, &mut clear_budget).unwrap();
+    let PairOutcome::CertifiedClear {
+        certificate: Some(certificate),
+        ..
+    } = clear
+    else {
+        panic!("separated stationary circles should produce a certificate")
+    };
 
     let mut tampered = (*certificate).clone();
     tampered.cells[0].proof = SeparationProof::StaticExact;
     let mut tamper_budget = WorkBudget::new(BudgetLimits::default());
     assert!(!verify_certificate(&tampered, &moving, &far, &config(), &mut tamper_budget).unwrap());
+
+    let mut omitted_cell = (*certificate).clone();
+    omitted_cell.cells.clear();
+    let mut omitted_budget = WorkBudget::new(BudgetLimits::default());
+    assert!(
+        !verify_certificate(&omitted_cell, &moving, &far, &config(), &mut omitted_budget).unwrap()
+    );
+
+    let mut stale_budget = WorkBudget::new(BudgetLimits::default());
+    assert!(
+        !verify_certificate(
+            &certificate,
+            &moving,
+            &touching,
+            &config(),
+            &mut stale_budget
+        )
+        .unwrap()
+    );
+
+    let mut exhausted_verifier = WorkBudget::new(BudgetLimits::zero());
+    assert!(
+        verify_certificate(
+            &certificate,
+            &moving,
+            &far,
+            &config(),
+            &mut exhausted_verifier
+        )
+        .is_err()
+    );
+
+    let equality_forgery = SeparationCertificate {
+        algorithm_version: footprint::ALGORITHM_VERSION,
+        query: query.clone(),
+        occupancy_a: moving.clone(),
+        occupancy_b: touching.clone(),
+        config: config(),
+        no_simultaneous_active_time: false,
+        cells: vec![SeparationCell {
+            time: query,
+            proof: SeparationProof::SquaredDistanceDisplacement,
+        }],
+    };
+    let mut equality_budget = WorkBudget::new(BudgetLimits::default());
+    assert!(
+        !verify_certificate(
+            &equality_forgery,
+            &moving,
+            &touching,
+            &config(),
+            &mut equality_budget
+        )
+        .unwrap()
+    );
 }
 
 #[test]
-fn c02_moving_circle_contact_is_found_at_common_sample_time() {
+fn c01_moving_circle_tunnelling_has_exact_midpoint_witness() {
     let mut setup = WorkBudget::new(BudgetLimits::default());
     let moving = moving_circle("-2/1", "0/1", "2/1", "0/1", "1/4", &mut setup);
     let obstacle = fixed_circle("0/1", "0/1", "1/4", &mut setup);
@@ -162,7 +235,7 @@ fn c02_moving_circle_contact_is_found_at_common_sample_time() {
 }
 
 #[test]
-fn c03_isolated_tangency_and_budget_exhaustion_remain_unknown() {
+fn c05_isolated_tangency_and_budget_exhaustion_remain_unknown() {
     let mut setup = WorkBudget::new(BudgetLimits::default());
     let tangent = moving_circle("-1/1", "1/1", "2/1", "1/1", "1/2", &mut setup);
     let obstacle = fixed_circle("0/1", "0/1", "1/2", &mut setup);
@@ -182,6 +255,21 @@ fn c03_isolated_tangency_and_budget_exhaustion_remain_unknown() {
     .unwrap();
     assert!(matches!(tangent_result, PairOutcome::Undetermined { .. }));
 
+    let mut depth_zero = WorkBudget::new(BudgetLimits {
+        max_refinement_depth: 0,
+        ..BudgetLimits::default()
+    });
+    let depth_limited = classify_pair(
+        &tangent,
+        &obstacle,
+        &query,
+        &config(),
+        false,
+        &mut depth_zero,
+    )
+    .unwrap();
+    assert!(matches!(depth_limited, PairOutcome::Undetermined { .. }));
+
     let mut zero_budget = WorkBudget::new(BudgetLimits::zero());
     let limited = classify_pair(
         &tangent,
@@ -200,7 +288,7 @@ fn c03_isolated_tangency_and_budget_exhaustion_remain_unknown() {
 }
 
 #[test]
-fn c04_diagonal_separation_uses_squared_distance_certificate() {
+fn diagonal_separation_uses_squared_distance_certificate() {
     let mut setup = WorkBudget::new(BudgetLimits::default());
     let moving = moving_circle("4/5", "4/5", "81/100", "4/5", "1/2", &mut setup);
     let obstacle = fixed_circle("0/1", "0/1", "1/2", &mut setup);
@@ -280,7 +368,7 @@ fn certificate_size_limit_returns_clear_without_partial_byte_charge() {
 }
 
 #[test]
-fn closed_active_domains_touch_at_boundary_and_disjoint_domains_certify_clear() {
+fn c03_closed_active_domains_touch_and_disjoint_domains_certify_clear() {
     let limits = NumericLimits::default();
     let model = ModelLimits::default();
     let mut setup = WorkBudget::new(BudgetLimits::default());
@@ -358,6 +446,206 @@ fn closed_active_domains_touch_at_boundary_and_disjoint_domains_certify_clear() 
             ..
         }
     ));
+}
+
+#[test]
+fn c02_asynchronous_crossing_is_clear_over_shared_time() {
+    let limits = NumericLimits::default();
+    let model = ModelLimits::default();
+    let mut setup = WorkBudget::new(BudgetLimits::default());
+    let footprint = Footprint::circle(
+        point("0/1", "0/1", &mut setup),
+        rational("1/10", &mut setup),
+        &model,
+        &limits,
+        &mut setup,
+    )
+    .unwrap();
+    let segment =
+        |start: &str, end: &str, from: (&str, &str), to: (&str, &str), budget: &mut WorkBudget| {
+            Segment::new(
+                time(start, budget),
+                time(end, budget),
+                Translation::Linear(Box::new([
+                    point(from.0, from.1, budget),
+                    point(to.0, to.1, budget),
+                ])),
+                Rotation::Constant(UnitRotation::identity()),
+                &limits,
+                budget,
+            )
+            .unwrap()
+        };
+    let a_motion = Motion::new(
+        vec![segment(
+            "0/1",
+            "4/1",
+            ("-2/1", "0/1"),
+            ("2/1", "0/1"),
+            &mut setup,
+        )],
+        false,
+        &model,
+        &limits,
+        &mut setup,
+    )
+    .unwrap();
+    let b_motion = Motion::new(
+        vec![segment(
+            "2/1",
+            "6/1",
+            ("0/1", "-2/1"),
+            ("0/1", "2/1"),
+            &mut setup,
+        )],
+        false,
+        &model,
+        &limits,
+        &mut setup,
+    )
+    .unwrap();
+    let a = Occupancy::new(footprint.clone(), Uncertainty::zero(), a_motion);
+    let b = Occupancy::new(footprint, Uncertainty::zero(), b_motion);
+    let query = TimeWindow::new(
+        time("0/1", &mut setup),
+        time("6/1", &mut setup),
+        &limits,
+        &mut setup,
+    )
+    .unwrap();
+    let mut budget = WorkBudget::new(BudgetLimits {
+        max_refinement_depth: 20,
+        ..BudgetLimits::default()
+    });
+    let outcome = classify_pair(&a, &b, &query, &config(), true, &mut budget).unwrap();
+    assert!(matches!(
+        outcome,
+        PairOutcome::CertifiedClear {
+            certificate: Some(_),
+            ..
+        }
+    ));
+}
+
+#[test]
+fn c06_later_witness_does_not_skip_an_earlier_unresolved_cell() {
+    let limits = NumericLimits::default();
+    let model = ModelLimits::default();
+    let mut setup = WorkBudget::new(BudgetLimits::default());
+    let moving_shape = Footprint::circle(
+        point("0/1", "0/1", &mut setup),
+        rational("1/1", &mut setup),
+        &model,
+        &limits,
+        &mut setup,
+    )
+    .unwrap();
+    let first = Segment::new(
+        time("0/1", &mut setup),
+        time("1/2", &mut setup),
+        Translation::Linear(Box::new([
+            point("-1/1", "2/1", &mut setup),
+            point("1/2", "2/1", &mut setup),
+        ])),
+        Rotation::Constant(UnitRotation::identity()),
+        &limits,
+        &mut setup,
+    )
+    .unwrap();
+    let second = Segment::new(
+        time("1/2", &mut setup),
+        time("1/1", &mut setup),
+        Translation::Linear(Box::new([
+            point("1/2", "2/1", &mut setup),
+            point("0/1", "0/1", &mut setup),
+        ])),
+        Rotation::Constant(UnitRotation::identity()),
+        &limits,
+        &mut setup,
+    )
+    .unwrap();
+    let moving = Occupancy::new(
+        moving_shape,
+        Uncertainty::zero(),
+        Motion::new(vec![first, second], false, &model, &limits, &mut setup).unwrap(),
+    );
+    let obstacle = fixed_circle("0/1", "0/1", "1/1", &mut setup);
+    let query = window(&mut setup);
+    let mut budget = WorkBudget::new(BudgetLimits {
+        max_refinement_depth: 0,
+        ..BudgetLimits::default()
+    });
+    let outcome = classify_pair(&moving, &obstacle, &query, &config(), false, &mut budget).unwrap();
+    let PairOutcome::Conflict { witness, onset, .. } = outcome else {
+        panic!("the later exact sample must produce a valid witness")
+    };
+    assert_eq!(witness.time.as_rational().to_canonical_string(), "3/4");
+    assert_eq!(onset.lower, *query.start());
+    assert_eq!(onset.upper, witness.time);
+    assert_ne!(
+        rational("1/3", &mut setup)
+            .cmp_checked(onset.lower.as_rational(), &limits, &mut setup)
+            .unwrap(),
+        core::cmp::Ordering::Less
+    );
+}
+
+#[test]
+fn c04_stationary_tails_are_clipped_to_finite_query_and_keep_boundary_contact() {
+    let limits = NumericLimits::default();
+    let model = ModelLimits::default();
+    let mut setup = WorkBudget::new(BudgetLimits::default());
+    let footprint = Footprint::circle(
+        point("0/1", "0/1", &mut setup),
+        rational("1/1", &mut setup),
+        &model,
+        &limits,
+        &mut setup,
+    )
+    .unwrap();
+    let tail_occupancy = |x: &str, start: &str, budget: &mut WorkBudget| {
+        let pose = Pose::new(point(x, "0/1", budget), UnitRotation::identity());
+        let motion = Motion::stationary_with_tail(
+            &pose,
+            time(start, budget),
+            time("6/1", budget),
+            true,
+            &model,
+            &limits,
+            budget,
+        )
+        .unwrap();
+        Occupancy::new(footprint.clone(), Uncertainty::zero(), motion)
+    };
+    let a = tail_occupancy("0/1", "5/1", &mut setup);
+    let clear_b = tail_occupancy("3/1", "0/1", &mut setup);
+    let touching_b = tail_occupancy("2/1", "0/1", &mut setup);
+    let query = TimeWindow::new(
+        time("0/1", &mut setup),
+        time("10/1", &mut setup),
+        &limits,
+        &mut setup,
+    )
+    .unwrap();
+    let mut clear_budget = WorkBudget::new(BudgetLimits::default());
+    assert!(matches!(
+        classify_pair(&a, &clear_b, &query, &config(), false, &mut clear_budget).unwrap(),
+        PairOutcome::CertifiedClear { .. }
+    ));
+    let mut conflict_budget = WorkBudget::new(BudgetLimits::default());
+    let conflict = classify_pair(
+        &a,
+        &touching_b,
+        &query,
+        &config(),
+        false,
+        &mut conflict_budget,
+    )
+    .unwrap();
+    let PairOutcome::Conflict { witness, .. } = conflict else {
+        panic!("tail contact at the active-overlap start must conflict")
+    };
+    assert_eq!(witness.time.as_rational().to_canonical_string(), "5/1");
 }
 
 #[test]

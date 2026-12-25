@@ -1,4 +1,4 @@
-//! End-to-end Stage 0 CLI contract: exit codes and versioned structured output.
+//! End-to-end validation CLI contract: exit codes and versioned structured output.
 
 use serde_json::{Value, json};
 use std::io::Write;

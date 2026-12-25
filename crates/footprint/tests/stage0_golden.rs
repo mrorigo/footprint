@@ -1,5 +1,5 @@
 #![cfg(feature = "serde")]
-//! Golden Stage 0 fixtures for exact rational arithmetic, canonical DTOs, and
+//! Golden fixtures for exact rational arithmetic, canonical DTOs, and
 //! deterministic work accounting.
 
 use footprint::dto::ValidateRequestDto;
@@ -17,7 +17,7 @@ fn fixture(name: &str) -> String {
 }
 
 #[test]
-fn golden_stage0_scalar_and_counters() {
+fn golden_scalar_and_counters() {
     let text = fixture("stage0_scalar.json");
     let mut value: Value = serde_json::from_str(&text).unwrap();
     let operations = value
