@@ -1,6 +1,32 @@
-[package]
-name = "footprint"
+[workspace]
+resolver = "3"
+members = ["crates/footprint", "crates/footprint-cli"]
+
+[workspace.package]
 version = "0.1.0"
 edition = "2024"
+rust-version = "1.85"
+license = "MIT OR Apache-2.0"
+repository = "https://example.invalid/footprint"
+keywords = ["geometry", "collision", "exact-rational", "robotics"]
+categories = ["mathematics", "science::robotics"]
 
-[dependencies]
+[workspace.dependencies]
+num-bigint = { version = "0.4.8", default-features = false }
+num-integer = { version = "0.1.47", default-features = false }
+num-rational = { version = "0.4.2", default-features = false, features = ["num-bigint"] }
+num-traits = { version = "0.2.19", default-features = false }
+serde = { version = "1.0.230", default-features = false, features = ["alloc", "derive"] }
+serde_json = { version = "1.0.157", default-features = false, features = ["alloc"] }
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+
+[workspace.lints.clippy]
+all = { level = "warn", priority = -1 }
+pedantic = { level = "warn", priority = -1 }
+# Documentation sections and #[must_use] on every getter are deferred to the
+# public API documentation pass (Stage 6); semantic lints remain enabled.
+must_use_candidate = "allow"
+missing_errors_doc = "allow"
+missing_panics_doc = "allow"

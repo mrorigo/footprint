@@ -1,0 +1,73 @@
+# Decisions log
+
+Recorded implementation choices, evidence, and review items. `docs/SPEC.md` remains normative; §19 requires that clearance-affecting ambiguities be flagged for review rather than silently resolved.
+
+## D-001 (Stage 0) — exact arithmetic backend
+
+**Decision:** `num-bigint` 0.4.8 + `num-rational` 0.4.2 (`BigRational`), with `default-features = false` on all `num-*` crates.
+
+**Evidence** (inspected from cached crate manifests):
+
+| Crate | Version | `rust-version` | `no_std + alloc` |
+|---|---|---|---|
+| `num-bigint` | 0.4.8 | 1.60 | yes (`default-features = false`) |
+| `num-rational` | 0.4.2 | 1.60 | yes (`default-features = false`, feature `num-bigint`) |
+| `num-integer` | 0.1.47 | 1.31 | yes (`default-features = false`) |
+| `num-traits` | 0.2.19 | 1.60 | yes (`default-features = false`) |
+| `serde` | 1.0.230 | 1.71 | yes (`default-features = false`, features `alloc`, `derive`) |
+| `serde_json` | 1.0.157 | 1.71 | yes (`default-features = false`, feature `alloc`) |
+
+All are below MSRV 1.85. `num-rational::BigRational` canonicalizes with positive denominator, zero as `0/1`, and reduced by `gcd`. Our wrapper enforces `input_bits`, `canonical_bits`, and preflight `scratch_bits` limits. Checked small-integer fast path deferred until after Stage 3 correctness gates.
+
+**Alternatives:** custom bounded exact type; rejected for Stage 0 because `num-*` is established, compatible, and avoids implementing a general big-integer library.
+
+## D-002 (Stage 0) — `Ord` intentionally omitted on `Rational`
+
+`num-rational`'s `Ord` cross-multiplies unbounded intermediates. Implementing `Ord` would silently bypass `scratch_bits` and `WorkBudget`. `Rational` therefore implements only structural `Eq`/`Hash`; exact comparisons go through `cmp_checked` with preflight bounds and a `scalar_comparisons` charge. This affects ergonomics only, not semantics.
+
+## D-003 (Stage 0) — version 1 budget accounting
+
+Rules are frozen in `docs/numerics.md` and pinned by `tests/fixtures/stage0_scalar.json`. Charges are pre-increment, checked, and split into `scalar_ops`, `scalar_normalizations`, `scalar_comparisons`, plus reserved counters for later stages. `Time::new` charges one comparison covering both nonnegativity and the `max_absolute_tick` bound.
+
+## D-004 (Stage 0) — DTO v1 built incrementally
+
+`dto.rs` currently defines validated canonical scalar/ID/tick/time/window/limits types and the `validate` request/response. Occupancy, part, motion, and certificate DTOs are added with the stages that define their semantics so there are no placeholder modules. `#[serde(deny_unknown_fields)]` is used on every DTO struct; unknown fields and noncanonical rationals are rejected. DTO integer tokens are capped at 512 decimal digits before `BigInt` parsing/gcd, then checked against configured `input_bits`.
+
+## D-005 (Stage 0) — clippy pedantic exceptions
+
+Workspace lints enable `clippy::all` and `clippy::pedantic` with `-D warnings` in CI. `must_use_candidate`, `missing_errors_doc`, and `missing_panics_doc` are allowed until the Stage 6 public API documentation pass; all semantic lints remain active. `missing_docs` is not compiler-enforced in Stage 0; public proof/result types are documented as they are introduced and verified against the Stage 6 release checklist.
+
+## D-006 (Stage 0) — WASM target status
+
+`wasm32-unknown-unknown` compiles for `footprint --no-default-features` and `--features serde` (verified locally). This establishes compilation only; native/WASM logical output equivalence and fixture replay remain unverified until Stage 6, so no cross-target reproducibility claim is made.
+
+## Stage 0 verification evidence (local, rustc 1.99.1 / cargo 1.99.1, macOS aarch64)
+
+| Command | Result |
+|---|---|
+| `cargo fmt --all -- --check` | pass |
+| `cargo clippy --workspace --all-targets --all-features -- -D warnings` | pass |
+| `cargo test --workspace` | 10 unit + 3 golden + 3 CLI tests pass |
+| `cargo test --workspace --all-features` | 10 unit + 3 golden + 3 CLI tests pass |
+| `cargo test --workspace --all-features --release` | pass |
+| `cargo +1.85.0 test --workspace --all-features` | pass (MSRV 1.85) |
+| `cargo check -p footprint --no-default-features` | pass (`no_std + alloc`) |
+| `cargo check -p footprint --no-default-features --features serde` | pass (`serde` without `std`) |
+| `cargo doc --workspace --no-deps` | pass |
+| `cargo tree -e features -p footprint --no-default-features` | no `std` feature in production dependencies |
+| `cargo check -p footprint --target wasm32-unknown-unknown --no-default-features [--features serde]` | pass (compile only) |
+| `cargo run -p footprint-cli -- validate tests/fixtures/stage0_validate.json` | exit 0, `{"status":"valid",...}` with exact counters |
+
+Golden fixture `tests/fixtures/stage0_scalar.json` pins canonical outputs and exact counters (`scalar_ops=22`, `scalar_comparisons=4`, `scalar_normalizations=21`, `total=47`); `tests/fixtures/stage0_validate.json` is the CLI input fixture.
+
+## Open review items from `docs/PLAN.md` §9
+
+Not yet resolved (deferred to the stage that needs them; none affects Stage 0 clearance invariants):
+
+1. Scratch-bit preflight tightness under decreased `canonical_bits` (Stage 0/3).
+2. Budget accounting for Stage 1–5 counters at exact boundaries (Stage 1–5).
+3. Universal conflict inequality asymmetry in §10.4 (Stage 5).
+4. Stationary tail threshold at `u64::MAX` in §10.6 (Stage 5).
+5. Certificate and full DTO v1 field shapes (Stage 0/3/5).
+6. Canonical quadrant choice for exact quarter-turn endpoints (Stage 2).
+7. `serde` without `std` support for DTO validation (Stage 0/6).

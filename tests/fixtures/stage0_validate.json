@@ -1,0 +1,39 @@
+{
+  "schema_version": 1,
+  "algorithm_version": 1,
+  "frame": "warehouse",
+  "length_unit": "m",
+  "time_unit": "tick",
+  "limits": {
+    "numeric": {
+      "input_bits": 64,
+      "canonical_bits": 512,
+      "scratch_bits": 1024,
+      "max_absolute_tick": 18446744073709551615
+    },
+    "budget": {
+      "candidate_entries": 1000,
+      "segment_pair_visits": 1000,
+      "part_pair_static_calls": 1000,
+      "distance_primitive_tests": 1000,
+      "scalar_ops": 10000,
+      "scalar_comparisons": 10000,
+      "scalar_normalizations": 10000,
+      "temporal_cell_evaluations": 1000,
+      "departure_slab_evaluations": 1000,
+      "envelope_cells": 1000,
+      "certificate_bytes": 10000,
+      "max_refinement_depth": 64,
+      "max_result_spans": 1000
+    },
+    "model": {
+      "max_parts": 64,
+      "max_vertices_per_polygon": 64,
+      "max_segments": 4096,
+      "max_scene_entries": 10000,
+      "max_certificate_bytes": 16777216
+    }
+  },
+  "window": { "start": "0/1", "end": "10/1" },
+  "rational_samples": ["-2/3", "7/1", "0/1", "18446744073709551615/1"]
+}

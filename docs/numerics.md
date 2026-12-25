@@ -1,0 +1,61 @@
+# Numerics, limits, and deterministic accounting (version 1)
+
+## Canonical scalar model
+
+All normative geometric inputs and proof calculations use exact rational numbers in `crates/footprint/src/scalar.rs`, backed by `num-bigint` 0.4.8 and `num-rational` 0.4.2 (`BigRational` over `BigInt`).
+
+- A `Rational` is reduced by `gcd`, has a strictly positive denominator, and represents zero as `0/1`. Canonical form is private; constructors are fallible.
+- `PartialEq`, `Eq`, and `Hash` are structural comparisons of canonical form and need no arithmetic.
+- Exact ordering is available only as `cmp_checked`: the `Ord` trait is intentionally not implemented because cross-multiplication must obey bit and budget limits. Never compare via lossy float conversion.
+- Bit size is `BigInt::bits()` (bits of magnitude; zero has 0 bits), applied to numerator magnitude and denominator independently.
+- Signed rationals are permitted as intermediates (e.g. time differences and feasibility filters). `Time` is exact nonnegative rational, bounded above by `NumericLimits::max_absolute_tick` (`u64::MAX` by default); `TimeEnd::Forever` is a distinct sentinel, not `u64::MAX`.
+- Coordinates use a caller-defined length unit, times a caller-defined tick unit; one scene uses one Euclidean frame and one unit system. Positive angles are CCW.
+
+`Rational::from_f64_exact` (`std` feature) converts finite binary floats exactly; NaN, infinities, and values whose exact denominator exceeds `input_bits` are rejected. Decimal strings are never silently treated as exact measurements; DTO strings must be canonical reduced rationals.
+
+## Default limits
+
+| Limit | Default | Meaning |
+|---|---|---|
+| `input_bits` | 64 | Max numerator magnitude and denominator bits for validated external inputs |
+| `canonical_bits` | 512 | Max numerator magnitude and denominator bits for any produced canonical scalar |
+| `scratch_bits` | 1024 | Max bits of any raw temporary allocated by an exact operation |
+| `max_absolute_tick` | `u64::MAX` | Inclusive upper bound on explicit finite absolute timestamps |
+
+Invariant: `1 <= input_bits <= canonical_bits <= scratch_bits`. A limit breach returns `ScalarError::NumericLimit`, mapped to `ModelError::InputLimit` during validation, `QueryError::NumericLimit` for defined-but-unrepresentable operations, or `UnknownReason::NumericLimit` for indeterminate cells.
+
+`scratch_bits` is a resource bound, not a rounding rule. Preflight bounds are conservative over-approximations of `num-rational`'s raw temporaries:
+
+| Operation | Raw numerator bound | Raw denominator bound |
+|---|---|---|
+| `add` / `sub` | `max(na + db, nb + da) + 1`, checked separately as `na + db + 1` and `nb + da + 1` | `da + db` (`lcm(da, db) <= da * db` in `num-rational`) |
+| `mul` | `na + nb` | `da + db` |
+| `div` (rhs != 0) | `na + db` | `da + nb` |
+| `neg` | `na` | `da` |
+| `cmp_checked` | `na + db` and `nb + da` | none produced |
+| `new` (construct) | `bits(numer) <= input_bits`, `bits(denom) <= input_bits`; `gcd` scratch <= `input_bits` | same denominator bound |
+
+Let `(na, da)` be the numerator/denominator bits of the left operand and `(nb, db)` of the right. Each preflight sum uses checked addition and must be `<= scratch_bits`; if it exceeds the bound, the operation is refused before any big-integer work is delegated. Every produced canonical scalar is checked against `canonical_bits`. gcd of two raw temporaries is bounded by the smaller input, so no raw gcd exceeds `scratch_bits`.
+
+## Deterministic work accounting (v1)
+
+`WorkBudget` holds caller-supplied `BudgetLimits` and mutable `BudgetCounters`. Every charge is a checked pre-increment of one counter; if `current + 1 > limit` or overflows `u64`, `BudgetError { counter }` is returned and **no counter changes**. No wall-clock time drives subdivision.
+
+Charging rules (frozen for algorithm version 1):
+
+| Operation | Charges |
+|---|---|
+| `Rational::new`, `from_i64`, `from_u64`, `parse_canonical`, `add`, `sub`, `mul`, `div`, `from_f64_exact` | `scalar_ops += 1`, then `scalar_normalizations += 1` (budget checked in that order) |
+| `Rational::neg` | `scalar_ops += 1` |
+| `Rational::cmp_checked`, `min_checked`, `max_checked` | `scalar_comparisons += 1` |
+| `Time::new` | `scalar_comparisons += 1` (nonnegativity and timestamp bound checked together) |
+| `TimeWindow::new` | one `cmp_checked` via `scalar_comparisons += 1` |
+| Stage 1–5 operations (reserved counters) | `candidate_entries`, `segment_pair_visits`, `part_pair_static_calls`, `distance_primitive_tests`, `temporal_cell_evaluations`, `departure_slab_evaluations`, `envelope_cells`, `certificate_bytes` charged once per logical visit/evaluation/allocation at the start of the operation |
+
+Constants `Rational::zero()` and `Rational::one()` and structural `Eq`/`Hash` are free. Every checked scalar operation and comparison charges before arithmetic; a budget rejection cannot produce a proof or alter completed counters.
+
+`BudgetCounters::total()` sums all counters in `u128` for coarse reporting. `QueryStats` snapshots counters plus maximum refinement depth reached. Golden fixture `tests/fixtures/stage0_scalar.json` pins exact counter values for a fixed deterministic operation sequence.
+
+## Determinism
+
+Identical validated input, configuration, numeric limits, work limits, and algorithm version produce identical logical outputs and counters. Ordered vectors and canonical sorting are used everywhere; no unordered maps, random tie-breaking, or wall clock in algorithmic code. Serde JSON semantic equality (not byte-level canonical serialization) is normative for DTO v1.
