@@ -2,12 +2,12 @@
 //! JSON command-line interface for exact Footprint model validation and queries.
 
 use footprint::dto::{
-    ErrorOutcomeDto, PairRequestDto, SeparationCertificateDto, StatsDto, SweptBoxesRequestDto,
-    ValidateRequestDto,
+    DepartureRequestDto, ErrorOutcomeDto, PairRequestDto, SeparationCertificateDto,
+    StationaryRequestDto, StatsDto, SweptBoxesRequestDto, ValidateRequestDto,
 };
 use footprint::{
-    EnvelopeStatus, PairOutcome, QueryStats, SeparationCertificate, WorkBudget, classify_pair,
-    swept_boxes, verify_certificate,
+    DepartureClass, EnvelopeStatus, PairOutcome, QueryStats, SeparationCertificate, WorkBudget,
+    certify_departures, classify_pair, stationary_windows, swept_boxes, verify_certificate,
 };
 use serde::Serialize;
 use serde_json::{Value, json};
@@ -294,6 +294,122 @@ fn run_swept_boxes(path: &str) -> ExitCode {
     }
 }
 
+fn run_departures(path: &str) -> ExitCode {
+    let request: DepartureRequestDto = match read_json(path) {
+        Ok(request) => request,
+        Err(error) => {
+            emit(&ErrorOutcomeDto::new(error));
+            return ExitCode::from(4);
+        }
+    };
+    let (query, mut budget) = match request.validate() {
+        Ok(validated) => validated,
+        Err(error) => {
+            emit(&ErrorOutcomeDto::new(format!(
+                "invalid departure query: {error:?}"
+            )));
+            return ExitCode::from(4);
+        }
+    };
+    match certify_departures(&query, &mut budget) {
+        Ok(result) => {
+            let spans = result.spans().iter().map(|span| {
+                let (status, reason) = match span.class() {
+                    DepartureClass::CertifiedClear => ("certified_clear", None),
+                    DepartureClass::CertifiedConflict => ("certified_conflict", None),
+                    DepartureClass::Indeterminate(reason) => ("indeterminate", Some(format!("{reason:?}"))),
+                };
+                json!({"lo": span.range().lo().0.to_string(), "hi": span.range().hi().0.to_string(), "status": status, "reason": reason})
+            }).collect::<Vec<_>>();
+            let unknown = result
+                .spans()
+                .iter()
+                .any(|span| matches!(span.class(), DepartureClass::Indeterminate(_)));
+            let all_conflict = !result.spans().is_empty()
+                && result
+                    .spans()
+                    .iter()
+                    .all(|span| span.class() == DepartureClass::CertifiedConflict);
+            emit(
+                &json!({"schema_version":1,"algorithm_version":1,"status": if unknown {"partial"} else if all_conflict {"certified_conflict"} else {"complete"},"completion":format!("{:?}",result.completion()),"spans":spans,"stats":StatsDto::from(result.stats())}),
+            );
+            if unknown {
+                ExitCode::from(3)
+            } else if all_conflict {
+                ExitCode::from(2)
+            } else {
+                ExitCode::SUCCESS
+            }
+        }
+        Err(error) => {
+            emit(&ErrorOutcomeDto::new(format!(
+                "departure query failed: {error:?}"
+            )));
+            ExitCode::from(5)
+        }
+    }
+}
+
+fn run_stationary_windows(path: &str) -> ExitCode {
+    let request: StationaryRequestDto = match read_json(path) {
+        Ok(request) => request,
+        Err(error) => {
+            emit(&ErrorOutcomeDto::new(error));
+            return ExitCode::from(4);
+        }
+    };
+    let (query, mut budget) = match request.validate() {
+        Ok(validated) => validated,
+        Err(error) => {
+            emit(&ErrorOutcomeDto::new(format!(
+                "invalid stationary query: {error:?}"
+            )));
+            return ExitCode::from(4);
+        }
+    };
+    match stationary_windows(&query, &mut budget) {
+        Ok(result) => {
+            let spans = result.spans().iter().map(|span| {
+                let (status, reason) = match span.class() {
+                    DepartureClass::CertifiedClear => ("certified_clear", None),
+                    DepartureClass::CertifiedConflict => ("certified_conflict", None),
+                    DepartureClass::Indeterminate(reason) => ("indeterminate", Some(format!("{reason:?}"))),
+                };
+                json!({"lo":span.range().lo().0.to_string(),"hi":span.range().hi().0.to_string(),"status":status,"reason":reason})
+            }).collect::<Vec<_>>();
+            let unknown = result
+                .spans()
+                .iter()
+                .any(|span| matches!(span.class(), DepartureClass::Indeterminate(_)))
+                || result
+                    .tail()
+                    .is_some_and(|tail| matches!(tail.class(), DepartureClass::Indeterminate(_)));
+            let tail = result.tail().map(|tail| {
+                let (status, reason) = match tail.class() {
+                    DepartureClass::CertifiedClear => ("certified_clear", None),
+                    DepartureClass::CertifiedConflict => ("certified_conflict", None),
+                    DepartureClass::Indeterminate(reason) => ("indeterminate", Some(format!("{reason:?}"))),
+                };
+                json!({"from":tail.start().0.to_string(),"end":null,"status":status,"reason":reason})
+            });
+            emit(
+                &json!({"schema_version":1,"algorithm_version":1,"status":if unknown {"partial"} else {"complete"},"completion":format!("{:?}",result.completion()),"spans":spans,"tail":tail,"stats":StatsDto::from(result.stats())}),
+            );
+            if unknown {
+                ExitCode::from(3)
+            } else {
+                ExitCode::SUCCESS
+            }
+        }
+        Err(error) => {
+            emit(&ErrorOutcomeDto::new(format!(
+                "stationary query failed: {error:?}"
+            )));
+            ExitCode::from(5)
+        }
+    }
+}
+
 fn run_verify(request_path: &str, certificate_path: &str) -> ExitCode {
     let request: PairRequestDto = match read_json(request_path) {
         Ok(request) => request,
@@ -356,12 +472,14 @@ fn run() -> ExitCode {
         [_, command, input] if command == "validate" => run_validate(input),
         [_, command, input] if command == "pair" => run_pair(input),
         [_, command, input] if command == "swept-boxes" => run_swept_boxes(input),
+        [_, command, input] if command == "departures" => run_departures(input),
+        [_, command, input] if command == "stationary-windows" => run_stationary_windows(input),
         [_, command, request, certificate] if command == "verify" => {
             run_verify(request, certificate)
         }
         _ => {
             emit(&ErrorOutcomeDto::new(
-                "usage: footprint-cli <validate|pair|swept-boxes> <input.json|-> | verify <request.json|-> <certificate.json|->",
+                "usage: footprint-cli <validate|pair|swept-boxes|departures|stationary-windows> <input.json|-> | verify <request.json|-> <certificate.json|->",
             ));
             ExitCode::from(4)
         }

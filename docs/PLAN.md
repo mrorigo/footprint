@@ -132,6 +132,8 @@ Checked small-integer fast path (`i64`/`u64`) is explicitly deferred until after
 
 ## Stage 5 — departure and stationary windows
 
+**Implementation note:** the current baseline provides exact feasible-domain tightening, swept-box and midpoint-distance universal clearance, sample-and-displacement universal conflict across finite segments and stationary tails, singleton CCD, complete finite partitions, finite/`Forever` stationary-cell APIs, and an opt-in replay certificate with a bounded checker. Midpoint proofs require each product cell to lie within one motion segment or stationary tail; other cells continue through deterministic subdivision.
+
 **Goal:** wholesale certified integer departure ranges, complete partitions, stationary tick cells and `Forever` tail handling; CLI `departures` and `stationary-windows`.
 
 **Work items**
@@ -141,7 +143,7 @@ Checked small-integer fast path (`i64`/`u64`) is explicitly deferred until after
 3. Universal conflict (§10.4, required baseline): deterministic template samples (segment starts, midpoints, ends) against relevant absolute segments; for fixed `u*`, shifted absolute interval `[lo+u*, hi-1+u*]` entirely inside one fixed segment or tail; all-contact bound `D2 <= (rho - deltaB)²` with `rho >= deltaB`; stationary sample against indefinite stationary obstacle can classify large ranges in one operation.
 4. Recursive subdivision and completeness: bisect `D` at `m = lo + floor((hi-lo)/2)`, process `[lo,m)` then `[m,hi)`; singleton runs §10.2/§8/§9 reference CCD; stop on depth/work/output limits and merge adjacent unknown spans; always return a sorted, disjoint, gap-free full partition of `[lo,hi)`. Reserve output capacity for unresolved suffixes or fall back to one whole-range `Indeterminate` span with explicit reason. Single witnessed conflict never labels neighbours `CertifiedConflict`.
 5. `stationary_windows` (§10.6): stationary tick cells `[k,k+1]` over continuous closed boundaries, reusing departure machinery with constant local motion of duration 1. For `[N,Forever)`: finite prefix up to ceiling of last finite segment endpoint in scene (and tail start times), tail threshold `max(N, floor(max explicit endpoint)+1)` when representable; prove tail by exact static checks against all active indefinite tails; no horizon-based disappearance assumption; report indeterminate tail if threshold unrepresentable and no direct proof.
-6. Optional opt-in departure proof provenance / certificate (§10.5) with checker for feasible relation `v-u ∈ [lo,hi-1]`, complete product-domain coverage, and universal conflict inequalities.
+6. Optional opt-in departure replay certificate (§10.5): bind the complete partition to the immutable query and starting counters; the checker replays bounded classification, including feasible-domain coverage and universal clearance/conflict inequalities.
 7. Exhaustive small-range departure oracle (§15): independent integer-start loop using the continuous linear-circle solver plus static tails (≥10,000 seeded cases in extended CI); sparse trillion-tick cases verifying sublinear work in numeric width.
 8. Normative vectors `D01`–`D05` as executable fixtures.
 
@@ -201,7 +203,7 @@ Do not silently choose an interpretation that could weaken invariant F. Record r
 
 1. **Exact arithmetic backend (Stage 0):** `num-bigint`/`num-rational` vs bounded checked custom type; verify `no_std + alloc`, MSRV 1.85, and the exact scratch-bit preflight that guarantees no panic on ordinary intermediate operations while reporting `NumericLimit`.
 2. **Budget accounting granularity (Stage 0/3/5):** §11.1 requires exact accounting in `docs/numerics.md` and golden fixtures; fix whether scalar comparison/normalization counts as one logical operation and where preflight bounds are charged, then freeze the version-1 counting rules.
-3. **Universal conflict inequality asymmetry (Stage 5):** §10.4 specifies `D2 <= (rho - deltaB)²` with candidate frozen at `u*`; confirm that `deltaA = 0` is indeed the intended rule and that `u*` sampled at segment endpoints/midpoints covers the stated deterministic sample set.
+3. **Universal conflict inequality asymmetry (Stage 5, resolved):** the candidate is frozen at each deterministic local sample, so `deltaA = 0`; obstacle displacement alone is bounded by `deltaB`. Segment starts, midpoints, and ends are sampled as §10.4 specifies. The finite-segment whole-range fixture verifies this proof path.
 4. **Stationary window tail threshold at `u64::MAX` (Stage 5):** §10.6 says to report an indeterminate tail if `max(N, floor(max explicit endpoint)+1)` is unrepresentable; confirm whether any additional direct absence proof is allowed when the scene has no indefinite tails.
 5. **Certificate and DTO v1 exact shapes (Stage 0/3, resolved by D-009):** pair/swept-box request fields, certificate proof tags, frame/unit metadata, and the typed/JSON certificate byte limits are published in `docs/model.md` and `docs/numerics.md`.
 6. **Chart boundary continuity (Stage 2, resolved by D-008):** adjacent segments compare exact endpoint `(c, s)` pairs. The chart's `quadrant,z` input is retained because it defines the interior interpolation; equivalent endpoint representations remain distinct motion models.

@@ -21,7 +21,7 @@ use core::fmt;
 use num_bigint::BigInt;
 use num_integer::Integer;
 use num_rational::BigRational;
-use num_traits::{One, Signed, Zero};
+use num_traits::{One, Signed, ToPrimitive, Zero};
 
 /// Bit-size and absolute-time limits for one scene or query.
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Hash)]
@@ -157,6 +157,22 @@ impl Rational {
         budget: &mut WorkBudget,
     ) -> Result<Self, ScalarError> {
         Self::new(BigInt::from(value), BigInt::one(), limits, budget)
+    }
+
+    /// Return the exact floor as `u64` when representable.
+    pub fn floor_to_u64_checked(
+        &self,
+        limits: &NumericLimits,
+        budget: &mut WorkBudget,
+    ) -> Result<Option<u64>, ScalarError> {
+        budget.charge(BudgetCounter::ScalarOps)?;
+        if self.is_negative()
+            || self.0.numer().bits() > limits.scratch_bits
+            || self.0.denom().bits() > limits.scratch_bits
+        {
+            return Err(ScalarError::NumericLimit);
+        }
+        Ok((self.0.numer() / self.0.denom()).to_u64())
     }
 
     /// Parse a canonical `"numerator/denominator"` string.

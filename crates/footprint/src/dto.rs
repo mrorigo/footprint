@@ -9,6 +9,7 @@
 
 use crate::bounds::EnvelopeOptions;
 use crate::ccd::{SeparationCell, SeparationCertificate, SeparationProof};
+use crate::departure::{DepartureQuery, StationaryQuery, TickRange};
 use crate::diagnostics::{
     ALGORITHM_VERSION, BudgetCounters, BudgetLimits, ModelError, ModelLimits, QueryConfig,
     QueryStats, WorkBudget,
@@ -502,6 +503,74 @@ pub struct PairRequestDto {
     pub include_certificate: bool,
 }
 
+/// Versioned integer departure query against a fixed occupancy scene.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct DepartureRequestDto {
+    /// Exchange schema version.
+    pub schema_version: u32,
+    /// Exact algorithm decision version.
+    pub algorithm_version: u32,
+    /// Shared Euclidean coordinate frame.
+    pub frame: String,
+    /// Shared length unit.
+    pub length_unit: String,
+    /// Shared time unit.
+    pub time_unit: String,
+    /// Numeric, work and structural limits.
+    pub limits: LimitsDto,
+    /// Template motion duration in integer ticks.
+    pub duration: TickDto,
+    /// Half-open departure start range.
+    pub range: [TickDto; 2],
+    /// Local candidate motion, whose finite domain must be `[0, duration]`.
+    pub template: OccupancyDto,
+    /// Absolute scene occupancies, uniquely identified by DTO ID.
+    pub scene: Vec<OccupancyDto>,
+    /// Conservative swept-box refinement settings.
+    pub options: EnvelopeOptionsDto,
+}
+
+/// Stationary body over closed unit-width tick cells.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct StationaryRequestDto {
+    /// Exchange schema version.
+    pub schema_version: u32,
+    /// Exact algorithm decision version.
+    pub algorithm_version: u32,
+    /// Shared Euclidean coordinate frame.
+    pub frame: String,
+    /// Shared length unit.
+    pub length_unit: String,
+    /// Shared time unit.
+    pub time_unit: String,
+    /// Numeric, work and structural limits.
+    pub limits: LimitsDto,
+    /// Nonempty tick range `[lo, hi)`.
+    pub range: [TickDto; 2],
+    /// Whether to stop at the finite range or classify an explicit `Forever` tail.
+    #[serde(default)]
+    pub horizon: StationaryHorizonDto,
+    /// Stationary candidate model; its first segment starts at zero.
+    pub candidate: OccupancyDto,
+    /// Absolute scene occupancies, uniquely identified by DTO ID.
+    pub scene: Vec<OccupancyDto>,
+    /// Conservative swept-box refinement settings.
+    pub options: EnvelopeOptionsDto,
+}
+
+/// Stationary query horizon selected by the JSON request.
+#[derive(Clone, Copy, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum StationaryHorizonDto {
+    /// Classify only the finite half-open range.
+    #[default]
+    Finite,
+    /// Classify from the first range tick through `Forever`.
+    Forever,
+}
+
 /// Proof kind in a version 1 separation certificate.
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "snake_case")]
@@ -785,6 +854,122 @@ impl PairRequestDto {
             include_certificate: self.include_certificate,
             budget,
         })
+    }
+}
+
+impl DepartureRequestDto {
+    /// Validate limits, unique scene IDs and exact departure-domain coverage.
+    pub fn validate(&self) -> Result<(DepartureQuery, WorkBudget), ModelError> {
+        if self.schema_version != SCHEMA_VERSION || self.algorithm_version != ALGORITHM_VERSION {
+            return Err(ModelError::UnsupportedModel);
+        }
+        let mut config = QueryConfig::new(
+            self.frame.clone(),
+            self.length_unit.clone(),
+            self.time_unit.clone(),
+        )?;
+        config.numeric = self.limits.numeric.parse()?;
+        config.model = self.limits.model.parse()?;
+        let mut budget = WorkBudget::new(self.limits.budget.parse());
+        let duration = self.duration.value();
+        let range = TickRange::new(self.range[0].value(), self.range[1].value())?;
+        let max_deviation = self
+            .options
+            .max_deviation
+            .parse(&config.numeric, &mut budget)?;
+        let options = EnvelopeOptions::new(max_deviation, self.options.max_depth)
+            .map_err(|_| ModelError::InvalidRadius)?;
+        let template = parse_occupancy(&self.template, &config, &mut budget)?;
+        let mut ordered = self.scene.iter().collect::<Vec<_>>();
+        ordered.sort_by_key(|occupancy| occupancy.id.value());
+        if ordered
+            .windows(2)
+            .any(|pair| pair[0].id.value() == pair[1].id.value())
+        {
+            return Err(ModelError::DuplicateId);
+        }
+        let scene = ordered
+            .into_iter()
+            .map(|occupancy| parse_occupancy(occupancy, &config, &mut budget))
+            .collect::<Result<Vec<_>, _>>()?;
+        let query = DepartureQuery::new(
+            template,
+            duration,
+            scene,
+            range,
+            config,
+            options,
+            &mut budget,
+        )?;
+        Ok((query, budget))
+    }
+}
+
+impl StationaryRequestDto {
+    /// Validate a stationary candidate and build its continuous unit-cell query.
+    pub fn validate(&self) -> Result<(StationaryQuery, WorkBudget), ModelError> {
+        if self.schema_version != SCHEMA_VERSION || self.algorithm_version != ALGORITHM_VERSION {
+            return Err(ModelError::UnsupportedModel);
+        }
+        let mut config = QueryConfig::new(
+            self.frame.clone(),
+            self.length_unit.clone(),
+            self.time_unit.clone(),
+        )?;
+        config.numeric = self.limits.numeric.parse()?;
+        config.model = self.limits.model.parse()?;
+        let mut budget = WorkBudget::new(self.limits.budget.parse());
+        let range = TickRange::new(self.range[0].value(), self.range[1].value())?;
+        if self.horizon == StationaryHorizonDto::Forever && !range.is_empty() {
+            return Err(ModelError::InvalidWindow);
+        }
+        let max_deviation = self
+            .options
+            .max_deviation
+            .parse(&config.numeric, &mut budget)?;
+        let options = EnvelopeOptions::new(max_deviation, self.options.max_depth)
+            .map_err(|_| ModelError::InvalidRadius)?;
+        let candidate = parse_occupancy(&self.candidate, &config, &mut budget)?;
+        if !candidate.motion().is_stationary() || candidate.motion().start() != &Time::zero() {
+            return Err(ModelError::UnsupportedModel);
+        }
+        let pose = candidate
+            .motion()
+            .pose_at(candidate.motion().start(), &config.numeric, &mut budget)
+            .map_err(|_| ModelError::InvalidWindow)?;
+        let mut ordered = self.scene.iter().collect::<Vec<_>>();
+        ordered.sort_by_key(|occupancy| occupancy.id.value());
+        if ordered
+            .windows(2)
+            .any(|pair| pair[0].id.value() == pair[1].id.value())
+        {
+            return Err(ModelError::DuplicateId);
+        }
+        let scene = ordered
+            .into_iter()
+            .map(|occupancy| parse_occupancy(occupancy, &config, &mut budget))
+            .collect::<Result<Vec<_>, _>>()?;
+        let query = match self.horizon {
+            StationaryHorizonDto::Finite => StationaryQuery::new(
+                candidate.footprint().clone(),
+                pose,
+                candidate.uncertainty().clone(),
+                scene,
+                range,
+                config,
+                options,
+            )?,
+            StationaryHorizonDto::Forever => StationaryQuery::new_forever(
+                candidate.footprint().clone(),
+                pose,
+                candidate.uncertainty().clone(),
+                scene,
+                self.range[0].value(),
+                config,
+                options,
+            )?,
+        };
+        Ok((query, budget))
     }
 }
 

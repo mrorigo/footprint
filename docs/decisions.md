@@ -146,14 +146,13 @@ Full Stage 3 verification evidence:
 
 ## Open review items from `docs/PLAN.md` §9
 
-Not yet resolved (deferred to the stage that needs them; none affects Stage 0 clearance invariants):
+Remaining review items (deferred to the stage that needs them; none weakens Stage 0 clearance invariants):
 
 1. Scratch-bit preflight tightness under decreased `canonical_bits` (Stage 0/3).
 2. Budget accounting for Stage 1–5 counters at exact boundaries (Stage 1–5).
-3. Universal conflict inequality asymmetry in §10.4 (Stage 5).
-4. Stationary tail threshold at `u64::MAX` in §10.6 (Stage 5).
-5. Certificate and full DTO v1 field shapes (resolved for pair/swept-box requests by D-009; other later DTOs remain future work).
-6. `serde` without `std` support for DTO validation (Stage 0/6).
+3. Stationary tail threshold at `u64::MAX` in §10.6 (Stage 5).
+4. Certificate and full DTO v1 field shapes (resolved for pair/swept-box requests by D-009; other later DTOs remain future work).
+5. `serde` without `std` support for DTO validation (Stage 0/6).
 
 ## D-010 (Stage 4) — exact temporal sweep and traversal budget
 
@@ -164,3 +163,9 @@ The first index uses a checked exact-start-time sort, then inclusive timed-box a
 `scene_index.rs` checks canonical insertion order, duplicate ID rejection, deduplication and exclusion ordering, version mismatch, disjoint-time shared-space rejection, closed temporal boundary contact, and indexed-versus-brute pair classification over 24 deterministic sparse occupancies. Release workload output for 10, 100, 1,000, and 10,000 sparse occupancies is recorded in `docs/numerics.md`. Full workspace gate results are recorded after final verification.
 
 Final Stage 4 gate (local macOS aarch64, rustc/cargo 1.99.1): `cargo fmt --all -- --check`, workspace Clippy with all targets/features and `-D warnings`, `cargo test --workspace`, release workspace tests, `cargo +1.85.0 test --workspace --all-features`, no-default-feature checks with and without serde, workspace docs, and `wasm32-unknown-unknown` checks with and without serde all passed. Four scene-index tests pass in debug, release, and MSRV runs. The benchmark command was rerun after final tail and accounting fixes; its latest output is in `docs/numerics.md`.
+
+## D-011 (Stage 5) — departure proof baseline
+
+The integer-range classifier uses exact feasible-domain tightening for local/absolute product cells, conservative swept-box separation, and independent midpoint core distances with exact displacement bounds when each product window fits one motion segment or stationary tail. It then uses deterministic integer subdivision and continuous pair CCD for singleton starts. Product-cell refinement has an eight-level internal cap (or the caller's smaller `max_refinement_depth`) so unresolved boundary cells fall back to smaller integer ranges. Universal conflict samples template segment starts, midpoints, and ends. If a sample's shifted departure interval fits inside one obstacle segment or tail, exact midpoint core distance plus the obstacle deformation bound proves all-contact for the entire departure span. This follows §10.4's asymmetric inequality because the candidate is fixed at the sampled local time (`deltaA = 0`); the finite-segment fixture exercises the proof. `certify_departures_with_certificate` retains a complete query-bound replay record, and `verify_departure_certificate` reconstructs initial counters and reruns the bounded classifier before accepting the exact partition. `Forever` stationary tails are checked after a finite prefix through the ceiling boundary derived from all explicit scene endpoints.
+
+Stage 5 verification (local macOS aarch64): `cargo fmt --all -- --check`, workspace Clippy with all targets/features and `-D warnings`, `cargo test --workspace`, release workspace tests, `cargo +1.85.0 test --workspace --all-features`, no-std checks with and without serde, WASM checks with and without serde, workspace docs, and `git diff --check` all pass. Each workspace test run reports 63 passed. Follow-up fixtures verify overlapping-box midpoint separation, finite-segment universal conflict, replay-certificate success, and query-binding rejection. The independent analytic closed-interval oracle checks 300 seeded linear-circle scenes across 8 starts each. CLI fixtures verify D01 partition output and finite/Forever stationary-window encoding.

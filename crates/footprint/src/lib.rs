@@ -18,6 +18,7 @@ extern crate alloc;
 
 pub mod bounds;
 pub mod ccd;
+pub mod departure;
 pub mod diagnostics;
 pub mod distance;
 pub mod index;
@@ -35,6 +36,12 @@ pub use bounds::{
 pub use ccd::{
     CollisionWitness, OnsetBounds, PairOutcome, SeparationCell, SeparationCertificate,
     SeparationProof, classify_pair, first_conflict_bounds, verify_certificate,
+};
+pub use departure::{
+    DepartureCertificate, DepartureClass, DepartureQuery, DepartureResult, DepartureSpan,
+    StationaryHorizon, StationaryQuery, StationaryResult, StationaryTailSpan, TickRange,
+    certify_departures, certify_departures_with_certificate, stationary_windows,
+    verify_departure_certificate,
 };
 pub use diagnostics::{
     ALGORITHM_VERSION, BudgetCounter, BudgetCounters, BudgetError, BudgetLimits, Completion,
