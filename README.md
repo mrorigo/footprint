@@ -45,6 +45,21 @@ Implemented in Stage 3:
 - `pair` accepts validated canonical JSON models, returns strict-clear/conflict/undetermined results, and can export a bound certificate. `swept-boxes` exposes complete, coarse, and indeterminate envelopes. `verify` accepts the separately supplied original request and certificate, then recomputes all proof cells.
 - Executable C01–C07 focused coverage includes asynchronous crossing, active boundaries, infinite tails, isolated tangency, unresolved onset prefixes, certificate tampering, and a 240-case exact linear-circle differential oracle.
 
+Implemented in Stage 4:
+
+- Immutable scenes canonicalized by stable occupancy ID and indexes bound to exact scene/configuration snapshots.
+- Conservative per-part/segment timed AABBs including stationary tails, exact sorted temporal sweep, closed-time/AABB filtering, deterministic candidate deduplication, and recorded exclusions.
+- `classify_scene` returns conflict on a witnessed pair, clearance only after every broad-phase candidate is certified clear, and `Undetermined` on budget or numeric limits.
+- `index_box_visits` explicitly bounds broad-phase construction and query traversal. Randomized indexed-vs-pairwise checks and 10/100/1,000/10,000 sparse-scene measurements are recorded in [`docs/numerics.md`](docs/numerics.md).
+
+Implemented in Stage 5:
+
+- `certify_departures` returns a sorted, disjoint, complete half-open partition with certified clear, certified conflict, or explicit indeterminate spans. It checks duration and timestamp overflow before work.
+- Whole-range clear uses exact feasible-domain tightening, conservative envelope separation, and independent midpoint core distances with exact displacement bounds for each segment-contained cell. Universal conflict samples template segment starts, midpoints, and ends, then uses exact core distance and obstacle displacement bounds when the shifted interval fits one obstacle segment or tail. Other ranges subdivide deterministically and use continuous pair CCD at singleton starts.
+- `certify_departures_with_certificate` optionally returns an in-memory replay certificate bound to the query and budget limits; `verify_departure_certificate` reconstructs prior counters and reruns the classifier to check the complete partition.
+- `stationary_windows` classifies continuous closed unit tick cells and supports a `Forever` tail with a finite prefix threshold and exact indefinite-tail checks.
+- CLI commands `departures` and `stationary-windows` emit versioned span results and explicit `null` tail endpoints.
+
 ## Building and testing
 
 Requires Rust 1.85 or newer (edition 2024). Default `std` feature; core builds with `--no-default-features` (`no_std + alloc`); optional `serde` feature supplies validating DTOs.
@@ -79,18 +94,3 @@ CLI commands accept a JSON file path or `-` for stdin. `verify` takes the origin
 ## License
 
 Licensed under either of MIT ([LICENSE-MIT](LICENSE-MIT)) or Apache-2.0 ([LICENSE-APACHE](LICENSE-APACHE)) at your option.
-
-Implemented in Stage 4:
-
-- Immutable scenes canonicalized by stable occupancy ID and indexes bound to exact scene/configuration snapshots.
-- Conservative per-part/segment timed AABBs including stationary tails, exact sorted temporal sweep, closed-time/AABB filtering, deterministic candidate deduplication, and recorded exclusions.
-- `classify_scene` returns conflict on a witnessed pair, clearance only after every broad-phase candidate is certified clear, and `Undetermined` on budget or numeric limits.
-- `index_box_visits` explicitly bounds broad-phase construction and query traversal. Randomized indexed-vs-pairwise checks and 10/100/1,000/10,000 sparse-scene measurements are recorded in [`docs/numerics.md`](docs/numerics.md).
-
-Implemented in Stage 5:
-
-- `certify_departures` returns a sorted, disjoint, complete half-open partition with certified clear, certified conflict, or explicit indeterminate spans. It checks duration and timestamp overflow before work.
-- Whole-range clear uses exact feasible-domain tightening, conservative envelope separation, and independent midpoint core distances with exact displacement bounds for each segment-contained cell. Universal conflict samples template segment starts, midpoints, and ends, then uses exact core distance and obstacle displacement bounds when the shifted interval fits one obstacle segment or tail. Other ranges subdivide deterministically and use continuous pair CCD at singleton starts.
-- `certify_departures_with_certificate` optionally returns an in-memory replay certificate bound to the query and budget limits; `verify_departure_certificate` reconstructs prior counters and reruns the classifier to check the complete partition.
-- `stationary_windows` classifies continuous closed unit tick cells and supports a `Forever` tail with a finite prefix threshold and exact indefinite-tail checks.
-- CLI commands `departures` and `stationary-windows` emit versioned span results and explicit `null` tail endpoints.
