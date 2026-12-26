@@ -547,7 +547,7 @@ pub struct StationaryRequestDto {
     pub time_unit: String,
     /// Numeric, work and structural limits.
     pub limits: LimitsDto,
-    /// Nonempty tick range `[lo, hi)`.
+    /// Half-open tick range; `Forever` requests require an empty `[N, N)` range.
     pub range: [TickDto; 2],
     /// Whether to stop at the finite range or classify an explicit `Forever` tail.
     #[serde(default)]

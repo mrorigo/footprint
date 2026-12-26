@@ -308,6 +308,43 @@ fn zero_budget_and_empty_range_preserve_partition_contract() {
 }
 
 #[test]
+fn empty_departure_range_still_enforces_scene_size_limit() {
+    let mut setup = WorkBudget::new(BudgetLimits::default());
+    let template = linear_circle(0, 1, 0, 0, "1/2", &mut setup);
+    let obstacle = stationary_circle(10, 0, 1, true, "1/2", &mut setup);
+    let mut limited_config = config();
+    limited_config.model.max_scene_entries = 0;
+    let result = DepartureQuery::new(
+        template,
+        Tick(1),
+        vec![obstacle],
+        TickRange::new(Tick(3), Tick(3)).unwrap(),
+        limited_config,
+        envelope(&mut setup),
+        &mut setup,
+    );
+    assert_eq!(result, Err(footprint::ModelError::InputLimit));
+}
+
+#[test]
+fn singleton_budget_exhaustion_marks_the_overall_result_incomplete() {
+    let mut setup = WorkBudget::new(BudgetLimits::default());
+    let template = linear_circle(0, 1, 0, 0, "1/10", &mut setup);
+    let obstacle = linear_circle(0, 1, -1, 3, "1/10", &mut setup);
+    let query = departure(template, 1, vec![obstacle], 0, 1, &mut setup);
+    let limits = BudgetLimits {
+        temporal_cell_evaluations: 0,
+        ..BudgetLimits::default()
+    };
+    let result = certify_departures(&query, &mut WorkBudget::new(limits)).unwrap();
+    assert_eq!(
+        result.spans()[0].class(),
+        DepartureClass::Indeterminate(footprint::UnknownReason::BudgetExhausted)
+    );
+    assert_eq!(result.completion(), footprint::Completion::BudgetExhausted);
+}
+
+#[test]
 fn stationary_cells_include_closed_boundary_contact() {
     let mut setup = WorkBudget::new(BudgetLimits::default());
     let body = circle("1/2", &mut setup);

@@ -26,7 +26,7 @@ pub struct TickRange {
 }
 
 impl TickRange {
-    /// Validate a nonempty half-open range.
+    /// Validate a half-open range, allowing an empty range for no-op queries.
     pub fn new(lo: Tick, hi: Tick) -> Result<Self, ModelError> {
         if lo.0 > hi.0 {
             return Err(ModelError::InvalidWindow);
@@ -129,6 +129,9 @@ impl DepartureQuery {
         {
             return Err(ModelError::InvalidWindow);
         }
+        if scene.len() > config.model.max_scene_entries {
+            return Err(ModelError::InputLimit);
+        }
         if range.lo == range.hi {
             return Ok(Self {
                 template,
@@ -148,9 +151,6 @@ impl DepartureQuery {
             return Err(ModelError::InputLimit);
         };
         if last_end > config.numeric.max_absolute_tick {
-            return Err(ModelError::InputLimit);
-        }
-        if scene.len() > config.model.max_scene_entries {
             return Err(ModelError::InputLimit);
         }
         scene.sort_by_key(|occupancy| format!("{occupancy:?}"));
@@ -473,9 +473,7 @@ pub fn certify_departures(
                     }
                     Err(error) => return Err(error),
                 };
-                if class == DepartureClass::Indeterminate(UnknownReason::NumericLimit) {
-                    completion = Completion::NumericLimit;
-                }
+                record_single_completion(&mut completion, class);
                 append_span(&mut spans, range, class);
             } else if depth >= budget.limits().max_refinement_depth {
                 append_span(
@@ -524,6 +522,19 @@ pub fn certify_departures(
         completion,
         stats,
     })
+}
+
+fn record_single_completion(completion: &mut Completion, class: DepartureClass) {
+    if let DepartureClass::Indeterminate(reason) = class {
+        if *completion == Completion::Complete || reason == UnknownReason::NumericLimit {
+            *completion = match reason {
+                UnknownReason::BudgetExhausted => Completion::BudgetExhausted,
+                UnknownReason::RefinementLimit => Completion::RefinementLimit,
+                UnknownReason::NumericLimit => Completion::NumericLimit,
+                UnknownReason::OutputLimit => Completion::OutputLimit,
+            };
+        }
+    }
 }
 
 /// Classify continuous unit-duration cells for a stationary candidate.
